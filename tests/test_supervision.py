@@ -6,7 +6,9 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 from uuid import uuid4
@@ -38,6 +40,27 @@ def commit(root, message="fixture"):
     git(root, "add", ".")
     git(root, "commit", "-m", message)
     return resources.head(root)
+
+
+class InitializationTests(unittest.TestCase):
+    def test_simultaneous_initializations_acknowledge_one_durable_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init")
+            ready = threading.Barrier(2, timeout=10)
+
+            def overlapping_git_check(*args):
+                result = resources.git(*args)
+                ready.wait()
+                return result
+
+            with mock.patch.object(supervise, "git", side_effect=overlapping_git_check):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results = list(pool.map(supervise.initialize, (root, root)))
+
+            stored = contracts.load(root / ".research/project.json")
+            self.assertEqual(results, [stored, stored])
+            self.assertEqual(supervise.initialize(root), stored)
 
 
 class SupervisionTests(unittest.TestCase):

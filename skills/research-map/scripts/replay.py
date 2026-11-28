@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shlex
 import subprocess
@@ -119,6 +120,14 @@ def main(argv: list[str] | None = None) -> int:
                 print(added.stderr.strip())
             return 1
         try:
+            inherited = {}
+            for artifact in artifacts:
+                initial = repo_path(worktree, artifact)
+                if initial is None:
+                    print(f"REPLAY {run_id} ERROR — invalid output path in execution freeze: {artifact}")
+                    return 1
+                if initial.is_file():
+                    inherited[artifact] = hashlib.sha256(initial.read_bytes()).digest()
             try:
                 executed = subprocess.run(command, cwd=worktree)
             except OSError as exc:
@@ -129,9 +138,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
 
             drift: list[str] = []
+            unchanged: list[str] = []
             for artifact in artifacts:
-                produced = worktree / artifact
-                if not produced.is_file():
+                produced = repo_path(worktree, artifact)
+                if produced is None or not produced.is_file():
                     print(f"REPLAY {run_id} ERROR — output not produced: {artifact}")
                     return 1
                 expected = git(root, "show", f"{run_commit}:{artifact}", text=False)
@@ -140,12 +150,20 @@ def main(argv: list[str] | None = None) -> int:
                     return 1
                 if produced.read_bytes() != expected.stdout:
                     drift.append(artifact)
+                elif artifact in inherited and inherited[artifact] == hashlib.sha256(expected.stdout).digest():
+                    unchanged.append(artifact)
 
             if drift:
                 print(f"REPLAY {run_id} DRIFT — {', '.join(drift)}")
                 return 1
+            if unchanged:
+                print(f"REPLAY {run_id} NOT_VERIFIED — matching output already present at freeze: {', '.join(unchanged)}")
+                return 2
             print(f"REPLAY {run_id} EXACT — {len(artifacts)} declared output(s)")
             return 0
+        except OSError as exc:
+            print(f"REPLAY {run_id} ERROR — could not inspect replay files: {exc}")
+            return 1
         finally:
             git(root, "worktree", "remove", "--force", str(worktree))
 

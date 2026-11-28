@@ -30,7 +30,7 @@ def runtime(root: Path) -> Path:
     return git_dir(root) / "research" / "runtime"
 
 
-def atomic(path: Path, value: dict) -> None:
+def atomic(path: Path, value: dict, *, replace: bool = True) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + "." + str(uuid4()) + ".tmp")
     try:
@@ -38,7 +38,12 @@ def atomic(path: Path, value: dict) -> None:
             out.write(canonical(value) + b"\n")
             out.flush()
             os.fsync(out.fileno())
-        os.replace(tmp, path)
+        if replace:
+            os.replace(tmp, path)
+        else:
+            # Publish the complete bytes only if another writer has not already won.
+            os.link(tmp, path)
+            tmp.unlink()
         fd = os.open(str(path.parent), os.O_RDONLY)
         try:
             os.fsync(fd)

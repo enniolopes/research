@@ -4,7 +4,7 @@ description: Operational memory and mechanical validation across sessions for on
 when_to_use: Use internally at the start of an existing research session, after gate/hypothesis/registration/corrected-number changes, and before commits or release. Direct triggers include resume, status, validate, update the map, or initialize an existing research.
 license: CC-BY-NC-4.0
 metadata:
-  version: 0.11.4
+  version: 0.11.5
 argument-hint: 'status|init|resume|update|validate [path to study]'
 ---
 
@@ -106,7 +106,7 @@ For a run with a recorded replay recipe, computational regeneration is a separat
 python3 "${RESEARCH_MAP_DIR}/scripts/replay.py" RUN-4 --root .
 ```
 
-It returns `EXACT`, `DRIFT`, `ERROR`, or `NOT_VERIFIED`. Replay is useful evidence, not a prerequisite for a scientifically valid run; restricted data, expensive computation or unavailable historical environments may legitimately remain `NOT_VERIFIED`.
+It returns `EXACT`, `DRIFT`, `ERROR`, or `NOT_VERIFIED`. If a matching output already contained the reported bytes at the execution freeze, regeneration of that output is `NOT_VERIFIED`. Freeze a new run with a fresh output path to demonstrate regeneration. Replay is useful evidence, not a prerequisite for a scientifically valid run; restricted data, expensive computation or unavailable historical environments may legitimately remain `NOT_VERIFIED`.
 
 ## Boundaries
 
