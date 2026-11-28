@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from glob import escape
 import hashlib
 import json
@@ -326,8 +326,70 @@ def inquiry_lines(inquiries):
     return lines
 
 
+def table_items(values):
+    """Keep free text inside its cell, including Markdown from the study itself."""
+    escape_cell = {ord(c): f"&#{ord(c)};" for c in r"&<>|\`*_[]~"}
+    items = []
+    for value in values[:2]:
+        text = " ".join(value.split())
+        if len(text) > 100:
+            text = text[:99].rstrip() + "…"
+        items.append(text.translate(escape_cell))
+    if len(values) > 2:
+        items.append(f"{len(values) - 2} more below")
+    return " · ".join(items)
+
+
+def status_indicators(report):
+    by_kind = defaultdict(list)
+    for entry in report["entries"]:
+        by_kind[entry["kind"]].append(entry)
+    inquiries = report["inquiries"]
+    sources = sorted({entry["source"] for entry in [*report["entries"], *inquiries]})
+    coverage = report["status"] + (" — [Pending](#pending)" if report["issues"] else "")
+    rows = [("Query coverage", coverage), ("Sources represented", table_items(sources) or "None visible")]
+    if by_kind["run"] or by_kind["result"]:
+        rows.append(("Execution records", f"Run receipts: {len(by_kind['run'])} · "
+                     f"Results named in receipts: {len(by_kind['result'])}"))
+    for kind, label in (("claim", "Recorded claims"), ("uncertainty", "Recorded uncertainty")):
+        if by_kind[kind]:
+            rows.append((label, table_items([e.get("text") or e["label"] for e in by_kind[kind]])))
+    if by_kind["decision"]:
+        states = Counter(e["details"]["state"] for e in by_kind["decision"])
+        rows.append(("Decision applicability", " · ".join(f"{k}: {v}" for k, v in sorted(states.items()))))
+    reviews = []
+    for entry in by_kind["review"]:
+        details = entry["details"]
+        if "binding" in details:
+            reviews.append(f"document binding: {details['binding']}")
+        else:
+            reviews.append(f"{entry['label']} — {details['state']}")
+    rows.append(("Separate review records", table_items(reviews) or "None indexed in this view"))
+    if inquiries:
+        steps = []
+        for inquiry in inquiries:
+            step = inquiry["next"]
+            text = step["state"].replace("_", " ")
+            if step["state"] == "proposed":
+                text += " — " + step["action"]
+            steps.append(f"{inquiry['question_id']} · {text}")
+        rows.append(("Next by inquiry", table_items(steps)))
+    else:
+        action = table_items([e.get("text") or e["label"] for e in by_kind["next_action"]])
+        if not action and any(g["title"] == "Source passages" for g in report["overview"]):
+            action = "Inspect [Source passages](#source-passages) for an action recorded in prose"
+        rows.append(("Next action", action or "None indexed in this view"))
+    return ["| Indicator | In this view |", "| --- | --- |",
+            *(f"| {label} | {value} |" for label, value in rows)]
+
+
 def markdown(report):
-    lines = [f"# Research {report['operation']}", "", f"**{report['status']}**", "", report["coverage"]]
+    lines = [f"# Research {report['operation']}", ""]
+    if report["operation"] == "status":
+        lines.extend(status_indicators(report))
+    else:
+        lines.append(f"**{report['status']}**")
+    lines.extend(["", report["coverage"]])
     if report.get("impact") == "no_declared_dependents":
         lines.extend(["", "No declared dependents found in the inspected material."])
     snapshot = report["snapshot"]
