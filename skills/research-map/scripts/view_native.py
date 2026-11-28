@@ -2,8 +2,11 @@
 
 import hashlib
 import json
+import os
 import re
+import subprocess
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 
 import contracts
@@ -25,10 +28,10 @@ def local_path(root, name):
     return current
 
 
-def permitted_origins(reader, root, names):
+def permitted_origins(reader, root, names, *, literal_paths=False):
     for name in names:
         try:
-            if not reader.permits(local_path(root, name.split("#", 1)[0])):
+            if not reader.permits(local_path(root, name if literal_paths else name.split("#", 1)[0])):
                 break
         except ValueError:
             break
@@ -336,15 +339,22 @@ def claim_entries(doc):
                         decides=decides.upper() if decides else None, basis="manuscript annotation")
 
 
-def receipt_inputs(receipt, run, downstream):
+_NO_FREEZE = object()
+
+
+def receipt_inputs(receipt, run, downstream, versions=None, incomplete_runs=None):
     """An input occurrence refers to the historical receipt; never read its current values."""
     inputs = run.get("inputs")
     if not isinstance(inputs, list):
+        if incomplete_runs is not None:
+            incomplete_runs.add(downstream)
         return
     for i, item in enumerate(inputs):
         if isinstance(item, str):
             item = {"path": item}
         if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not item["path"]:
+            if incomplete_runs is not None:
+                incomplete_runs.add(downstream)
             continue
         name = item["path"]
         aliases = [name]
@@ -353,7 +363,141 @@ def receipt_inputs(receipt, run, downstream):
         resource = receipt.entry("resource", aliases[-1], f"/inputs/{i}", "Input named in the run receipt.",
                                  aliases, recorded_path=name, role=item.get("role"), run_commit=run.get("commit"))
         resource["related"].append(downstream)
+        if versions is not None:
+            versions[resource["selector"]] = (run.get("commit"), run.get("execution_freeze", _NO_FREEZE))
         yield resource
+
+
+_TREE_OPTIONS = ("--no-replace-objects", "--literal-pathspecs", "-c", "protocol.allow=never")
+_COMMIT_ID = re.compile(r"(?:[0-9a-f]{7,40}|[0-9a-f]{64})", re.I)
+
+
+def valid_revision(value):
+    return isinstance(value, str) and _COMMIT_ID.fullmatch(value) is not None
+
+
+def offline_tree_git(root, *args, input_bytes=None):
+    # Direct callers have the same offline contract as the public dispatcher.
+    result = subprocess.run(["git", *_TREE_OPTIONS, *args], cwd=root, input=input_bytes,
+                            capture_output=True, check=True,
+                            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "",
+                                 "GIT_OPTIONAL_LOCKS": "0"})
+    return result.stdout
+
+
+def input_objects(root, requests):
+    """Read regular blob IDs only. Empty bytes mean absent; unknown metadata is None."""
+    objects = {}
+    for revision, names in requests.items():
+        try:
+            tree = offline_tree_git(root, "ls-tree", "-z", revision, "--", *sorted(names))
+        except (OSError, UnicodeError, subprocess.CalledProcessError):
+            continue
+        for name in names:
+            objects[revision, name] = b""
+        for entry in tree.split(b"\x00"):
+            if entry:
+                metadata, _, raw_name = entry.partition(b"\t")
+                regular = re.fullmatch(rb"100(?:644|755) blob ([a-f0-9]{40}|[a-f0-9]{64})", metadata)
+                objects[revision, os.fsdecode(raw_name)] = regular[1] if regular else None
+    # A tree can name a blob unavailable in a partial clone. Ask for object types
+    # in a single offline batch, without requesting any input contents.
+    blob_ids = set(filter(None, objects.values()))
+    if blob_ids:
+        try:
+            types = offline_tree_git(root, "cat-file", "--batch-check=%(objectname) %(objecttype)",
+                                     input_bytes=b"\n".join(blob_ids) + b"\n")
+            available = {line.partition(b" ")[0] for line in types.splitlines() if line.endswith(b" blob")}
+        except (OSError, subprocess.CalledProcessError):
+            available = set()
+        for key, oid in objects.items():
+            if oid and oid not in available:
+                objects[key] = None
+    return objects
+
+
+def committed_inputs(reader, root, items, revision):
+    """Compare only selected receipt occurrences in a single captured committed snapshot."""
+    rows = []
+    candidates = []
+    for entry in items:
+        selector = entry["selector"]
+        if selector not in reader.input_versions:
+            continue
+        archive, freeze = reader.input_versions[selector]
+        baseline = archive if freeze is _NO_FREEZE else freeze
+        basis = "run_commit" if freeze is _NO_FREEZE else "execution_freeze"
+        row = dict(selector=selector, label=entry["label"], state="unverified",
+                   basis=basis if valid_revision(baseline) else "unknown")
+        rows.append(row)
+        name = entry["details"]["recorded_path"]
+        if not all(valid_revision(ref) for ref in (revision, baseline, archive)):
+            continue
+        try:
+            if (Path(name).as_posix() != name or "\x00" in name or "\\" in name
+                    or not reader.permits(local_path(root, name))):
+                continue
+        except (OSError, ValueError):
+            continue
+        candidates.append((row, name, baseline, archive))
+    if not candidates:
+        return rows
+
+    try:
+        top = offline_tree_git(root, "rev-parse", "--show-toplevel")
+        if Path(os.fsdecode(top.rstrip(b"\n"))).resolve() != root.resolve():
+            return rows
+    except (OSError, UnicodeError, subprocess.CalledProcessError):
+        return rows
+
+    @cache
+    def commit_id(prefix):
+        # A hexadecimal ref name or annotated tag is not a frozen commit ID.
+        try:
+            matches = offline_tree_git(root, "rev-parse", "--disambiguate=" + prefix.lower()).splitlines()
+            if len(matches) == 1 and offline_tree_git(root, "cat-file", "-t", matches[0].decode()) == b"commit\n":
+                return matches[0].decode()
+        except (OSError, UnicodeError, subprocess.CalledProcessError):
+            pass
+        return None
+
+    @cache
+    def precedes(before, after):
+        if before == after:
+            return False
+        try:
+            offline_tree_git(root, "merge-base", "--is-ancestor", before, after)
+        except (OSError, UnicodeError, subprocess.CalledProcessError):
+            return False
+        return True
+
+    head = commit_id(revision)
+    if not head:
+        return rows
+    requests = defaultdict(set)
+    comparisons = []
+    for row, name, baseline, archive in candidates:
+        before, after = commit_id(baseline), commit_id(archive)
+        if not before or not after:
+            continue
+        if row["basis"] == "execution_freeze" and not precedes(before, after):
+            continue
+        for ref in (before, after, head):
+            requests[ref].add(name)
+        comparisons.append((row, name, before, after))
+
+    objects = input_objects(root, requests)
+    for row, name, baseline, archive in comparisons:
+        before = objects.get((baseline, name))
+        current = objects.get((head, name))
+        if before and before == objects.get((archive, name)) and current is not None:
+            if current == before:
+                row["state"] = "same"
+            elif current:
+                row["state"] = "changed"
+            else:
+                row["state"] = "absent"
+    return rows
 
 
 def frozen_hypothesis(reader, root, freeze, hypothesis):
@@ -424,7 +568,7 @@ def receipt_entries(reader, root, controlled):
             if not all(isinstance(name, str) and name for name in origins):
                 reader.partial("A receipt does not identify all required origins.")
                 continue
-            if not permitted_origins(reader, root, origins):
+            if not permitted_origins(reader, root, origins, literal_paths=True):
                 continue
         history = {key: run[key] for key in ("id", "test", "hypothesis", "estimand", "mode",
                    "analysis_role", "analysis_plan_freeze", "protocol_freeze", "commit")
@@ -444,7 +588,8 @@ def receipt_entries(reader, root, controlled):
                 receipt_entry["details"]["plan_status"] = "frozen hypothesis unavailable"
         else:
             receipt_entry["details"]["plan_status"] = "no frozen hypothesis identified by the receipt"
-        yield from receipt_inputs(receipt, run, receipt_entry["selector"])
+        yield from receipt_inputs(receipt, run, receipt_entry["selector"], getattr(reader, "input_versions", None),
+                                  getattr(reader, "incomplete_input_runs", None))
         for i, output in enumerate(run["outputs"]):
             if not isinstance(output, dict) or not isinstance(output.get("result"), str):
                 reader.partial("A native result reference is malformed.")

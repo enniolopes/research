@@ -4,7 +4,7 @@ description: "Guide documentary inquiry and observational quantitative research:
 when_to_use: Use to start or continue a research, check status, review a manuscript, and before fitting a model, changing a frozen plan, citing a source, reporting a material result, writing a claim or publishing. Also use when a new hypothesis or method appears after data exposure or protocol freeze.
 license: CC-BY-NC-4.0
 metadata:
-  version: 0.11.5
+  version: 0.12.0
 argument-hint: '<start <question> | status | review [manuscript] | replay RUN-<n> | what you want to do>'
 ---
 
@@ -45,7 +45,7 @@ The eight research phases below remain the lifecycle/navigation layer. Preflight
 ## Arguments and session UX
 
 - `start <question>` — choose the route by the answer sought. For an interpretation of documents or accounts, follow [documentary inquiry](reference/inference-and-revision.md#start-a-documentary-inquiry). For a new quantitative study, start phase 1, establish the protocol question and first material decision, then initialize the map with one concrete next action. In any existing study, resume its current records and honor its controls before adding a question.
-- `status` — run `view status --root . --audience model` directly through the installed research-map dispatcher. For a standalone manuscript, use `--document FILE` in place of `--root .`. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same audience for explanation and impact queries. [Study views](../research-map/SKILL.md#study-views)
+- `status` — run `view status --root . --audience model` directly through the installed research-map dispatcher. For a standalone manuscript, use `--document FILE` in place of `--root .`. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same audience for explanation and impact queries. For “Can I still use this conclusion?” on a native claim, use the targeted committed-input check. [Study views](../research-map/SKILL.md#study-views)
 - `review [path]` — run phase 7 for native work; use `reference/external-review.md` for third-party or historical work without native artifacts.
 - `replay RUN-<n>` — invoke the research-map replay helper when the run records a replay recipe; report `EXACT | DRIFT | ERROR | NOT_VERIFIED` without treating replay status as scientific truth.
 - anything else — answer the user's normal research request, but run the applicable preflight before a consequential action.

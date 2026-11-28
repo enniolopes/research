@@ -231,6 +231,15 @@ class Reader:
         self._visible[("worktree", str(root))] = [str(directory), revision or ""]
         return revision
 
+    def captured_revision(self, root: Path) -> str | None:
+        """Internal commit for comparisons of permitted paths, including under a policy."""
+        return self._git[Path(root).absolute()][1]
+
+    def observe_input_checks(self, inputs: list[dict]) -> None:
+        # Only the comparison exposed to this audience belongs in its snapshot identity.
+        for item in inputs:
+            self._visible[("committed_input", item["selector"])] = [item["basis"], item["state"]]
+
     def snapshot_id(self) -> str:
         """Hash observable inputs, independent of rendering and evaluation time."""
         manifest = [(kind, name, value) for (kind, name), value in sorted(self._visible.items())]

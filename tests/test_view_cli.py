@@ -17,6 +17,23 @@ class ViewCliTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(CLI), "view", *map(str, args)],
                               capture_output=True, text=True)
 
+    def test_committed_check_reports_the_scope_of_an_empty_explanation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "RESEARCH-STUDY.md").write_text("## C1\nReaders described long delays.\n")
+            args = ("C1", "--root", root, "--audience", "model")
+            ordinary = self.invoke("explain", *args, "--format", "json")
+            self.assertNotIn("input_check", json.loads(ordinary.stdout))
+            checked = self.invoke("explain", *args, "--check-inputs", "committed", "--format", "json")
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            report = json.loads(checked.stdout)
+            self.assertEqual(report["input_check"]["inputs"], [])
+            self.assertEqual(report["input_check"]["mode"], "committed")
+            self.assertIn("No visible", report["input_check"]["guidance"])
+            markdown = self.invoke("explain", *args, "--check-inputs", "committed")
+            self.assertIn(report["input_check"]["guidance"], markdown.stdout)
+            self.assertEqual(self.invoke("status", "--root", root, "--check-inputs", "committed").returncode, 2)
+
     def test_existing_file_selector_finds_a_later_rationale_citing_its_path(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
