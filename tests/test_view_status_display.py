@@ -19,6 +19,28 @@ class StatusDisplayTests(unittest.TestCase):
         return subprocess.check_output([sys.executable, str(CLI), "view", "status", *map(str, args)],
                                        text=True)
 
+    def test_empty_headings_keep_their_locators_without_becoming_recorded_answers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paper = Path(tmp) / "study.md"
+            template = "## C42\n\n## Conclusion\n  \n## Uncertainty\n\n## Next action\n"
+            args = ("--document", paper, "--audience", "model")
+            for notes in ("", "## Visit notes\nCompare the original accounts next.\n"):
+                with self.subTest(notes=bool(notes)):
+                    paper.write_text(template + notes)
+                    report = self.status(*args)
+                    screen = report.split("Evaluated at")[0]
+                    self.assertNotIn("| Recorded claims |", screen)
+                    self.assertNotIn("| Recorded uncertainty |", screen)
+                    if notes:
+                        self.assertIn("[Source passages](#source-passages)", screen)
+                    else:
+                        self.assertIn("| Next action | None indexed in this view |", screen)
+                    self.assertIn("No passage text indexed.", report)
+                    explanation = subprocess.check_output(
+                        [sys.executable, str(CLI), "view", "explain", "C42", *map(str, args),
+                         "--format", "json"], text=True)
+                    self.assertEqual(json.loads(explanation)["entries"][0]["locator"], "L1")
+
     def test_unlabeled_action_and_document_bound_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             paper = Path(tmp) / "observations.md"
@@ -29,7 +51,7 @@ class StatusDisplayTests(unittest.TestCase):
             args = ("--audience", "model", "--document", paper, "--review", review)
             first_screen = self.status(*args).split("Evaluated at")[0]
             self.assertIn("| Query coverage | complete |", first_screen)
-            self.assertIn("| Separate review records | document binding: matched |", first_screen)
+            self.assertIn("| Indexed review records | document binding: matched |", first_screen)
             self.assertIn("[Source passages](#source-passages)", first_screen)
             paper.write_text(paper.read_text() + "\n## Conclusion\nOne reader reported a delay."
                              "\n## Uncertainty\nThe attribution is unresolved."
@@ -38,7 +60,7 @@ class StatusDisplayTests(unittest.TestCase):
             screen = partial.split("Evaluated at")[0]
             self.assertIn("| Query coverage | partial", screen)
             self.assertIn("[Pending](#pending)", screen)
-            self.assertIn("| Separate review records | None indexed in this view |", screen)
+            self.assertIn("| Indexed review records | None indexed in this view |", screen)
             self.assertIn("| Recorded claims | One reader reported a delay. |", screen)
             self.assertIn("| Recorded uncertainty | The attribution is unresolved. |", screen)
             self.assertIn("| Next action | Compare both accounts. |", screen)
@@ -58,6 +80,7 @@ class StatusDisplayTests(unittest.TestCase):
         args = ("--audience", "model", "--root", case.root)
         first = self.status(*args).split("Evaluated at")[0]
         self.assertIn("| Decision applicability | CURRENT: 1 |", first)
+        self.assertIn("REVIEW-1 — record applicability: CURRENT", first)
         self.assertIn("| Next by inquiry | Q1 · proposed", first)
         (case.root / "source.txt").write_text("Revised source definition.")
         stale = self.status(*args).split("Evaluated at")[0]
@@ -76,3 +99,16 @@ class StatusDisplayTests(unittest.TestCase):
         rendered = self.status(*args).split("Evaluated at")[0]
         self.assertIn("| Execution records | Run receipts: 1 · Results named in receipts: 1 |", rendered)
         self.assertIn("| Next action | inspect coverage |", rendered)
+
+    def test_native_status_discloses_the_scope_of_its_review_index(self):
+        case = native_cases.NativeStudyTests()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        args = ("--root", case.root, "--audience", "model")
+        before = self.status(*args).split("Evaluated at")[0]
+        case.write(".research/reviews/REVIEW-1.md", "# Separate review\nPRIVATE REVIEW OBSERVATION")
+        after = self.status(*args)
+        self.assertEqual(before, after.split("Evaluated at")[0])
+        self.assertIn("| Indexed review records |", before)
+        self.assertIn("Standalone Phase 7 Markdown reports are outside this index.", before)
+        self.assertNotIn("PRIVATE REVIEW OBSERVATION", after)

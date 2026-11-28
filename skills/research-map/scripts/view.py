@@ -276,6 +276,8 @@ def status_lines(report):
             text = " ".join(item.get("text", "").split())
             if text:
                 heading += " — " + text
+            elif item.get("details", {}).get("basis") == "author-reported text":
+                heading += " — No passage text indexed."
             location = item["source"]
             if item.get("locator"):
                 location += "#" + item["locator"]
@@ -352,8 +354,9 @@ def status_indicators(report):
         rows.append(("Execution records", f"Run receipts: {len(by_kind['run'])} · "
                      f"Results named in receipts: {len(by_kind['result'])}"))
     for kind, label in (("claim", "Recorded claims"), ("uncertainty", "Recorded uncertainty")):
-        if by_kind[kind]:
-            rows.append((label, table_items([e.get("text") or e["label"] for e in by_kind[kind]])))
+        texts = [e["text"] for e in by_kind[kind] if e.get("text")]
+        if texts:
+            rows.append((label, table_items(texts)))
     if by_kind["decision"]:
         states = Counter(e["details"]["state"] for e in by_kind["decision"])
         rows.append(("Decision applicability", " · ".join(f"{k}: {v}" for k, v in sorted(states.items()))))
@@ -363,8 +366,11 @@ def status_indicators(report):
         if "binding" in details:
             reviews.append(f"document binding: {details['binding']}")
         else:
-            reviews.append(f"{entry['label']} — {details['state']}")
-    rows.append(("Separate review records", table_items(reviews) or "None indexed in this view"))
+            reviews.append(f"{entry['label']} — record applicability: {details['state']}")
+    review_status = table_items(reviews) or "None indexed in this view"
+    if report["snapshot"]["input"] == "study":
+        review_status += " · Standalone Phase 7 Markdown reports are outside this index."
+    rows.append(("Indexed review records", review_status))
     if inquiries:
         steps = []
         for inquiry in inquiries:
@@ -375,9 +381,9 @@ def status_indicators(report):
             steps.append(f"{inquiry['question_id']} · {text}")
         rows.append(("Next by inquiry", table_items(steps)))
     else:
-        action = table_items([e.get("text") or e["label"] for e in by_kind["next_action"]])
+        action = table_items([e["text"] for e in by_kind["next_action"] if e.get("text")])
         if not action and any(g["title"] == "Source passages" for g in report["overview"]):
-            action = "Inspect [Source passages](#source-passages) for an action recorded in prose"
+            action = "Inspect [Source passages](#source-passages) to see whether an action was recorded"
         rows.append(("Next action", action or "None indexed in this view"))
     return ["| Indicator | In this view |", "| --- | --- |",
             *(f"| {label} | {value} |" for label, value in rows)]
