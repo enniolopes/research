@@ -73,6 +73,8 @@ Open the same study repository in your host. In Claude Code, use:
 
 For a review kept in its own directory, save the current assessment as `RESEARCH-REVIEW.md` with explicit conclusion and next-action headings. Opening that directory and requesting status then resumes the review. See the [external review procedure](skills/scientific-method/reference/external-review.md).
 
+The Markdown status view opens with a table showing which sources the query could inspect, recorded claims and uncertainty when indexed, attached document reviews or supervised review records, and the next action. Standalone Phase 7 review files in a native study are outside this index. In a supervised inquiry a change to its evidence can replace the proposed action with a request to reassess. Follow the source selectors below the table to read the decision in context. A complete query describes the coverage of the read. Whether the design warrants the conclusion still requires scientific judgment.
+
 Replace the manuscript path with your file. Third-party or historical papers can also be reviewed without inventing a new protocol or execution history.
 
 For each research question, the aim is to explain what the evidence warrants, why, and what could change that answer. Ask “Why do we interpret these times as scheduled departures?” or “The operator corrected its definitions. Which decisions relied on that file?” Research can trace a cited study file to the recorded reasoning and the observation that would reopen the decision. See the [study views](skills/research-map/SKILL.md#study-views) for terminal and JSON access.
@@ -102,5 +104,7 @@ python -m unittest discover -s tests -v
 ```
 
 Start with [AGENTS.md](AGENTS.md) for maintenance constraints and verification commands, and [architecture](docs/architecture.md) for ownership and change boundaries. The [runtime CLI](skills/research-map/scripts/research.py) is the code entry point; [CI](.github/workflows/test.yml) runs compilation, regression tests and metadata checks on Python 3.10 and 3.12.
+
+To evaluate improvements to Research, use the [study-view evaluation protocol and offline calculator](docs/study-view-pilot.md#calculate-the-decision). It reports critical errors, paired differences between conditions, uncertainty and the cost of maintaining the records.
 
 License: [CC BY-NC 4.0](LICENSE).

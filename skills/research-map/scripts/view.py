@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from glob import escape
 import hashlib
 import json
@@ -60,11 +60,11 @@ def summary(entry):
 def overview(entries, has_inquiries=False):
     # Pointers keep the compact reading and the detailed entries in agreement.
     groups = [
-        ("Question", {"question"}, "No explicit research question located."),
-        ("Design and hypotheses", {"method", "hypothesis"}, "No explicit design or hypothesis located."),
-        ("Claims and decisions", {"claim", "decision"}, "No conclusion located in the inspected material."),
-        ("Assessment and uncertainty", {"uncertainty", "finding", "review"}, "No assessment or uncertainty located."),
-        ("Next action", {"next_action"}, "No next action recorded in the inspected material."),
+        ("Question", {"question"}, "No question indexed here."),
+        ("Design and hypotheses", {"method", "hypothesis"}, "No design or hypothesis indexed here."),
+        ("Claims and decisions", {"claim", "decision"}, "No claim or decision indexed here."),
+        ("Assessment and uncertainty", {"uncertainty", "finding", "review"}, "No assessment or uncertainty indexed here."),
+        ("Next action", {"next_action"}, "No next action indexed here."),
     ]
     result = []
     for title, kinds, gap in groups:
@@ -74,6 +74,9 @@ def overview(entries, has_inquiries=False):
         selectors = [e["selector"] for e in members]
         covered_by_inquiry = has_inquiries and title in ("Question", "Next action")
         result.append({"title": title, "selectors": selectors, "gap": None if selectors or covered_by_inquiry else gap})
+    passages = [e["selector"] for e in entries if e["kind"] == "document" and e.get("text")]
+    if passages:
+        result.append({"title": "Source passages", "selectors": passages, "gap": None})
     return result
 
 
@@ -273,6 +276,8 @@ def status_lines(report):
             text = " ".join(item.get("text", "").split())
             if text:
                 heading += " — " + text
+            elif item.get("details", {}).get("basis") == "author-reported text":
+                heading += " — No passage text indexed."
             location = item["source"]
             if item.get("locator"):
                 location += "#" + item["locator"]
@@ -323,8 +328,74 @@ def inquiry_lines(inquiries):
     return lines
 
 
+def table_items(values):
+    """Keep free text inside its cell, including Markdown from the study itself."""
+    escape_cell = {ord(c): f"&#{ord(c)};" for c in r"&<>|\`*_[]~"}
+    items = []
+    for value in values[:2]:
+        text = " ".join(value.split())
+        if len(text) > 100:
+            text = text[:99].rstrip() + "…"
+        items.append(text.translate(escape_cell))
+    if len(values) > 2:
+        items.append(f"{len(values) - 2} more below")
+    return " · ".join(items)
+
+
+def status_indicators(report):
+    by_kind = defaultdict(list)
+    for entry in report["entries"]:
+        by_kind[entry["kind"]].append(entry)
+    inquiries = report["inquiries"]
+    sources = sorted({entry["source"] for entry in [*report["entries"], *inquiries]})
+    coverage = report["status"] + (" — [Pending](#pending)" if report["issues"] else "")
+    rows = [("Query coverage", coverage), ("Sources represented", table_items(sources) or "None visible")]
+    if by_kind["run"] or by_kind["result"]:
+        rows.append(("Execution records", f"Run receipts: {len(by_kind['run'])} · "
+                     f"Results named in receipts: {len(by_kind['result'])}"))
+    for kind, label in (("claim", "Recorded claims"), ("uncertainty", "Recorded uncertainty")):
+        texts = [e["text"] for e in by_kind[kind] if e.get("text")]
+        if texts:
+            rows.append((label, table_items(texts)))
+    if by_kind["decision"]:
+        states = Counter(e["details"]["state"] for e in by_kind["decision"])
+        rows.append(("Decision applicability", " · ".join(f"{k}: {v}" for k, v in sorted(states.items()))))
+    reviews = []
+    for entry in by_kind["review"]:
+        details = entry["details"]
+        if "binding" in details:
+            reviews.append(f"document binding: {details['binding']}")
+        else:
+            reviews.append(f"{entry['label']} — record applicability: {details['state']}")
+    review_status = table_items(reviews) or "None indexed in this view"
+    if report["snapshot"]["input"] == "study":
+        review_status += " · Standalone Phase 7 Markdown reports are outside this index."
+    rows.append(("Indexed review records", review_status))
+    if inquiries:
+        steps = []
+        for inquiry in inquiries:
+            step = inquiry["next"]
+            text = step["state"].replace("_", " ")
+            if step["state"] == "proposed":
+                text += " — " + step["action"]
+            steps.append(f"{inquiry['question_id']} · {text}")
+        rows.append(("Next by inquiry", table_items(steps)))
+    else:
+        action = table_items([e["text"] for e in by_kind["next_action"] if e.get("text")])
+        if not action and any(g["title"] == "Source passages" for g in report["overview"]):
+            action = "Inspect [Source passages](#source-passages) to see whether an action was recorded"
+        rows.append(("Next action", action or "None indexed in this view"))
+    return ["| Indicator | In this view |", "| --- | --- |",
+            *(f"| {label} | {value} |" for label, value in rows)]
+
+
 def markdown(report):
-    lines = [f"# Research {report['operation']}", "", f"**{report['status']}**", "", report["coverage"]]
+    lines = [f"# Research {report['operation']}", ""]
+    if report["operation"] == "status":
+        lines.extend(status_indicators(report))
+    else:
+        lines.append(f"**{report['status']}**")
+    lines.extend(["", report["coverage"]])
     if report.get("impact") == "no_declared_dependents":
         lines.extend(["", "No declared dependents found in the inspected material."])
     snapshot = report["snapshot"]
