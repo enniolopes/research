@@ -109,17 +109,25 @@ def link_path(match):
     return re.sub(ESCAPED_PUNCTUATION, lambda escape: escape[0][1], match[1] or match[2])
 
 
+def code_span_ends(text):
+    # A code span closes at the next run of the same width within its paragraph.
+    next_run = {}
+    closing = {}
+    for run in reversed(list(re.finditer(r"`+|\n[ \t]*\n", text))):
+        if run[0].startswith("\n"):
+            next_run.clear()
+            continue
+        width = len(run[0])
+        closing[run.start()] = next_run.get(width, run.end())
+        next_run[width] = run.end()
+    return closing
+
+
 def inline_destinations(text):
     """Yield declared inline links, skipping escaped brackets and matched code spans."""
     if "](" not in text:
         return
-    # An unmatched backtick is literal. Index closing runs of the same width once.
-    next_run = {}
-    closing = {}
-    for run in reversed(list(re.finditer(r"`+", text))):
-        width = len(run[0])
-        closing[run.start()] = next_run.get(width, run.end())
-        next_run[width] = run.end()
+    closing = code_span_ends(text)
     brackets = 0
     resume = 0
     for token in LINK_TOKEN.finditer(text):
@@ -294,6 +302,50 @@ REVIEW_FILENAME = "RESEARCH-REVIEW.md"
 STUDY_FILENAME = "RESEARCH-STUDY.md"
 
 
+def citation_lines(lines):
+    """Keep Markdown literals out of the citation index while retaining source positions."""
+    code_markup = str.maketrans("[]<", "xxx")
+    comment_markup = str.maketrans("[]", "xx")
+    paragraph = False
+    prepared = []
+    for line in lines:
+        if not paragraph and line[:4].expandtabs(4).startswith("    "):
+            # A block of indented code cannot interrupt an existing prose paragraph.
+            prepared.append(line.translate(code_markup))
+        else:
+            prepared.append(line)
+            paragraph = bool(line.strip()) and not HEADING.match(line)
+
+    text = "\n".join(prepared)
+    if "<!--" not in text:
+        return prepared
+    closing = code_span_ends(text)
+    start = resume = 0
+    pieces = []
+    for token in re.finditer(rf"{ESCAPED_PUNCTUATION}|`+|<!--", text):
+        if token.start() < resume:
+            continue
+        if token[0].startswith("`"):
+            resume = closing.get(token.start(), token.end())
+        elif token[0] == "<!--":
+            end = text.find("-->", token.end())
+            resume = len(text) if end < 0 else end + 3
+            pieces.append(text[start:token.start()])
+            pieces.append(text[token.start():resume].translate(comment_markup))
+            start = resume
+    pieces.append(text[start:])
+    return "".join(pieces).split("\n")
+
+
+def document_excerpts(source, lines, trace_citations):
+    excerpts = list(document_entries(source, lines))
+    plain = all(e["details"]["basis"] == "author annotation" for e in excerpts)
+    if plain and trace_citations:
+        # Target each citing paragraph. An edge to the file would also reach unrelated claims.
+        excerpts.extend(citing_passages(source, lines, 0, len(lines)))
+    return excerpts, plain
+
+
 def cited_resources(reader, source, excerpts):
     """Index local inline citations as declarations at this document version, without reading targets."""
     resources = {}
@@ -343,15 +395,19 @@ def collect(reader, document, review=None, *, trace_citations=True):
     if lines is None or not any(line.strip() for line in lines):
         reader.partial("Document text is unavailable; inspect the source for locators and passages.")
     else:
-        excerpts = list(document_entries(source, lines))
-        if all(e["details"]["basis"] == "author annotation" for e in excerpts):
+        excerpts, plain = document_excerpts(source, lines, trace_citations)
+        if plain:
             item["text"] = "\n".join(lines).strip()
-            # Target the citing paragraph. An edge to the file would also reach unrelated claims.
-            if trace_citations:
-                excerpts.extend(citing_passages(source, lines, 0, len(lines)))
         entries.extend(excerpts)
         item["related"].extend(e["selector"] for e in excerpts)
         if trace_citations:
+            prepared = citation_lines(lines)
+            if prepared != lines:
+                # Evidence and selectors stay bound to the original text. Only edges use
+                # the projection in which editorial and example links are inactive.
+                projected, _ = document_excerpts(source, prepared, True)
+                original = set(item["related"])
+                excerpts = [e for e in projected if e["selector"] in original]
             entries.extend(cited_resources(reader, source, excerpts))
     if review is None:
         item["details"]["review"] = "No separate review supplied."

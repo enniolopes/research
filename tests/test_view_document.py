@@ -90,6 +90,29 @@ class DocumentTests(unittest.TestCase):
                 self.assertEqual(report["status"], "complete" if locators else "not_found")
                 self.assertEqual([e["locator"] for e in report["entries"] if e["kind"] != "resource"], locators)
 
+    def test_impact_omits_indented_examples_and_editorial_comments(self):
+        self.doc.write_text("## Field notes\n\n"
+                            "    [sample](example.csv)\n\n"
+                            "The study used a [table](active.csv). <!-- [old table](old.csv) -->\n\n"
+                            "<!-- Notes for the editor:\n\n[unused analysis](draft.csv)\n-->\n\n"
+                            "The comparison follows\n    [the protocol](protocol.md).\n"
+                            "Reported [result](result.csv). <!-- claim:C1 result:R1 -->\n\n"
+                            "Use the literal `<!--` in the [guide](guide.md).\n")
+        cli = Path(view_document.__file__).with_name("research.py")
+
+        def view(operation, target):
+            args = [sys.executable, str(cli), "view", operation, target, "--document", str(self.doc),
+                    "--audience", "model", "--format", "json"]
+            return json.loads(subprocess.run(args, capture_output=True, text=True).stdout)
+
+        for path in ("example.csv", "old.csv", "draft.csv"):
+            with self.subTest(path=path):
+                self.assertEqual(view("impact", path)["status"], "not_found")
+        for path in ("active.csv", "protocol.md", "result.csv", "guide.md"):
+            with self.subTest(path=path):
+                self.assertEqual(view("impact", path)["status"], "complete")
+        self.assertEqual(view("explain", "C1")["entries"][0]["details"]["reported_result"], "R1")
+
     def test_code_only_example_does_not_supply_documentary_text(self):
         self.doc.write_text("~~~\nQuestion: EXAMPLE ONLY\n~~~\n")
         entries = view_document.collect(self.reader, self.doc)
