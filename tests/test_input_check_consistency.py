@@ -156,6 +156,39 @@ class InputCheckConsistencyTests(unittest.TestCase):
                 self.commit()
                 self.assertEqual(visible["snapshot"]["id"], self.explain("C2")["snapshot"]["id"])
 
+    def test_unobservable_receipt_makes_result_identity_inconclusive(self):
+        hidden = self.root / ".research/runs/notes.json"
+        hidden.write_text("unrelated")
+        self.assertEqual([r["state"] for r in self.explain()["input_check"]["inputs"]], ["same"])
+        hidden = hidden.with_name("run-9.json")
+        hidden.write_text((self.root / self.receipt).read_text().replace("RUN-1", "RUN-9"))
+        before = self.explain()
+        self.assertEqual(before["entries"], [])
+        self.assertFalse(before["input_check"]["inputs"])
+        self.assertEqual(before["status"], "partial")
+
+    def test_unrelated_nested_policy_preserves_partially_identified_legacy_input_in_either_order(self):
+        policy = self.root / ".research/policy.json"
+        policy.unlink()
+        restricted = self.root / "restricted/.research"
+        restricted.mkdir(parents=True)
+        (restricted / "policy.json").write_text(json.dumps({
+            "version": 1, "resources": [{"match": "private.csv", "class": "private"}],
+            "rules": {"private": {"model_egress": False, "network_egress": False}},
+        }))
+        receipt = self.root / self.receipt
+        public = json.loads(receipt.read_text())
+        for number, private_number in ((1, 2), (2, 1)):
+            with self.subTest(order=number):
+                public_id, private_id = f"RUN-{number}", f"RUN-{private_number}"
+                receipt.with_name(public_id + ".json").write_text(json.dumps(dict(
+                    public, id=public_id, inputs=[*public["inputs"], {}])))
+                receipt.with_name(private_id + ".json").write_text(json.dumps(dict(
+                    public, id=private_id, outputs=[{"result": "R2", "artifact": "restricted/private.csv"}])))
+                report = self.explain()
+                self.assertEqual([r["state"] for r in report["input_check"]["inputs"]], ["same"])
+                self.assertEqual(report["input_check"]["coverage"], "partial")
+
     def test_changed_head_retries_then_discards_unstable_comparisons(self):
         stable = view.Reader.stable
         for invalidate in (1, 2):

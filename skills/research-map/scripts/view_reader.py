@@ -132,6 +132,11 @@ class Reader:
             path = path / ".view-scope"
         return any(True for _ in self._applicable_policies(path))
 
+    @property
+    def model_policy_observed(self) -> bool:
+        """A governing policy may first be discovered below the study root."""
+        return self.audience == "model" and any(state != "missing" for state, _ in self._policies.values())
+
     def policy_roots(self, path: Path) -> tuple[Path, ...]:
         """Return governing roots for repository-relative source citations."""
         return tuple(root for root, _ in self._applicable_policies(Path(path).absolute()))
@@ -214,6 +219,12 @@ class Reader:
         self._visible[("directory", str(path / pattern))] = [str(p.relative_to(path)) for p in visible]
         return visible
 
+    def withheld_member_matches(self, path: Path, pattern: str, visible, name_pattern) -> bool:
+        """Check privately whether an omitted entry could be a record of the requested kind."""
+        members = self._directories[(path, pattern)]
+        visible = set(visible)
+        return any(entry not in visible and name_pattern.fullmatch(entry.name) for entry in members)
+
     def watch_git(self, root: Path) -> str | None:
         root = Path(root).absolute()
         if not _plain(root):
@@ -242,7 +253,9 @@ class Reader:
 
     def snapshot_id(self) -> str:
         """Hash observable inputs, independent of rendering and evaluation time."""
-        manifest = [(kind, name, value) for (kind, name), value in sorted(self._visible.items())]
+        hide_worktree = self.model_policy_observed
+        manifest = [(kind, name, value) for (kind, name), value in sorted(self._visible.items())
+                    if kind != "worktree" or not hide_worktree]
         return _digest(json.dumps(manifest, separators=(",", ":")).encode())
 
     def stable(self) -> bool:

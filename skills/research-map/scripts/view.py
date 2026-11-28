@@ -265,7 +265,7 @@ def query(args):
         "operation": args.operation,
         "status": status,
         "snapshot": {"input": "document" if args.document else "study",
-                     "revision": revision, "evaluated_at": reader.as_of.isoformat(),
+                     "revision": None if reader.model_policy_observed else revision, "evaluated_at": reader.as_of.isoformat(),
                      "id": reader.snapshot_id() if status != "partial" or items or inquiries else None},
         "entries": items,
         "issues": list(dict.fromkeys(reader.issues)),

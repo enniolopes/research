@@ -11,7 +11,6 @@ from pathlib import Path
 
 import contracts
 import epistemic
-from resources import git
 import validate
 from view_document import FIELD, prose_lines
 
@@ -508,19 +507,17 @@ def frozen_hypothesis(reader, root, freeze, hypothesis):
     if not reader.permits(root / name):
         reader.partial("A frozen plan is unavailable for this destination.")
         return None
-    # The dispatcher also disables lazy fetch and all transports for the whole query.
-    options = ("--no-replace-objects", "-c", "protocol.allow=never")
     try:
-        if Path(git(root, *options, "rev-parse", "--show-toplevel").decode().strip()).resolve() != root.resolve():
+        if Path(offline_tree_git(root, "rev-parse", "--show-toplevel").decode().strip()).resolve() != root.resolve():
             raise ValueError("study is not the repository root")
-        commit = git(root, *options, "rev-parse", "--verify", f"{freeze}^{{commit}}").decode().strip()
-        tree = git(root, *options, "ls-tree", "-z", commit, "--", name)
+        commit = offline_tree_git(root, "rev-parse", "--verify", f"{freeze}^{{commit}}").decode().strip()
+        tree = offline_tree_git(root, "ls-tree", "-z", commit, "--", name)
         regular = re.fullmatch(rb"100(?:644|755) blob ([0-9a-f]{40,64})\tanalysis-plan\.md\x00", tree)
         if not regular:
             raise ValueError("missing regular plan")
-        content = git(root, *options, "cat-file", "blob", regular[1].decode())
+        content = offline_tree_git(root, "cat-file", "blob", regular[1].decode())
         doc = Source(root, root / name, content)
-    except (OSError, ValueError):
+    except (OSError, ValueError, subprocess.CalledProcessError):
         reader.partial("The run's frozen analysis plan could not be inspected.")
         return None
     matches = [(index, body) for index, key, body in sections(doc) if key == hypothesis.lower()]
@@ -537,18 +534,45 @@ def frozen_hypothesis(reader, root, freeze, hypothesis):
                      mode=epistemic.field_value(text, "Mode"), limits=limits)
 
 
-def receipt_entries(reader, root, controlled):
+def receipt_origins_visible(reader, root, path, run, controlled):
+    inputs = run.get("inputs")
+    names = [item.get("path") if isinstance(item, dict) else item
+             for item in (inputs if isinstance(inputs, list) else [])]
+    names.extend(item.get("artifact") if isinstance(item, dict) else None for item in run["outputs"])
+    known = [name for name in names if isinstance(name, str) and name]
+    if not controlled and not reader.has_policy(path):
+        # An input or output may have a governing policy below the study root.
+        local_names = (name for name in known if not Path(name).is_absolute()
+                       and ".." not in Path(name).parts and "\x00" not in name)
+        if not any(reader.has_policy(root / name) for name in local_names):
+            return True
+    if not isinstance(inputs, list) or len(known) != len(names):
+        reader.partial("A receipt does not identify all required origins.")
+        return False
+    return permitted_origins(reader, root, known, literal_paths=True)
+
+
+def receipt_entries(reader, root, controlled, withheld_results=None):
+    if withheld_results is None:
+        withheld_results = set()
     try:
         directory = local_path(root, ".research/runs")
     except ValueError:
+        withheld_results.add(None)
         reader.partial("Native run receipts are unavailable.")
         return
     frozen = {}
-    for path in sorted(reader.watch_dir(directory, "*.json")):
-        if not re.fullmatch(r"RUN-\d+\.json", path.name, re.I):
+    paths = reader.watch_dir(directory, "*.json")
+    run_name = re.compile(r"RUN-\d+\.json", re.I)
+    if hasattr(reader, "withheld_member_matches") and reader.withheld_member_matches(directory, "*.json", paths, run_name):
+        # An unobservable receipt may claim any result ID, including a seemingly unique one.
+        withheld_results.add(None)
+    for path in sorted(paths):
+        if not run_name.fullmatch(path.name):
             continue
         receipt = source(reader, root, path.relative_to(root))
         if not receipt:
+            withheld_results.add(None)
             continue
         try:
             run = contracts.loads(receipt.text)
@@ -556,20 +580,14 @@ def receipt_entries(reader, root, controlled):
                 raise ValueError
         except (contracts.ContractError, ValueError):
             reader.partial("A native run receipt is malformed.")
+            withheld_results.add(None)
             continue
-        if controlled:
-            inputs = run.get("inputs")
-            if not isinstance(inputs, list):
-                reader.partial("A receipt does not identify its input origins.")
-                continue
-            input_paths = [item.get("path") if isinstance(item, dict) else item for item in inputs]
-            output_paths = [item.get("artifact") if isinstance(item, dict) else None for item in run["outputs"]]
-            origins = input_paths + output_paths
-            if not all(isinstance(name, str) and name for name in origins):
-                reader.partial("A receipt does not identify all required origins.")
-                continue
-            if not permitted_origins(reader, root, origins, literal_paths=True):
-                continue
+        if (controlled or getattr(reader, "audience", "local") == "model") and not receipt_origins_visible(
+                reader, root, path, run, controlled):
+            for output in run["outputs"]:
+                ident = output.get("result") if isinstance(output, dict) else None
+                withheld_results.add(ident if isinstance(ident, str) and re.fullmatch(r"R\d+", ident) else None)
+            continue
         history = {key: run[key] for key in ("id", "test", "hypothesis", "estimand", "mode",
                    "analysis_role", "analysis_plan_freeze", "protocol_freeze", "commit")
                    if isinstance(run.get(key), str)}
@@ -629,7 +647,9 @@ def collect(reader, root):
     # Never open manuscript outcomes or result artifacts to fill an early status report.
     if not analysis_reached(doc.text):
         return visible_entries(reader, root, entries, controlled)
-    results = list(receipt_entries(reader, root, controlled))
+    withheld_results = set()
+    results = list(receipt_entries(reader, root, controlled, withheld_results))
+    controlled = controlled or getattr(reader, "model_policy_observed", False)
     by_result = defaultdict(list)
     for result in results:
         if result["kind"] == "result":
@@ -638,7 +658,8 @@ def collect(reader, root):
     for manuscript in native_files(reader, root, layout.get("documents", [])):
         for claim in claim_entries(manuscript):
             matches = by_result[claim["details"]["result"]]
-            if controlled and len(matches) != 1:
+            if controlled and (len(matches) != 1 or None in withheld_results
+                               or claim["details"]["result"] in withheld_results):
                 reader.partial("A claim's result origins could not be cleared for this destination.")
                 continue
             if len(matches) == 1:

@@ -162,6 +162,8 @@ class CommittedInputsTests(unittest.TestCase):
             objects = view_native.input_objects(clone, {self.freeze: {self.path}})
             self.assertEqual(set(pack_dir.glob("*.pack")), before)
             self.assertIsNone(objects.get((self.freeze, self.path)))
+            self.assertIsNone(view_native.frozen_hypothesis(Reader(), clone, self.freeze, "H1"))
+            self.assertEqual(set(pack_dir.glob("*.pack")), before)
 
     def test_unselected_occurrences_trigger_no_git_comparisons(self):
         reader, items, revision = self.prepare(execution_freeze=self.freeze)
