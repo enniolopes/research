@@ -10,6 +10,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import string
 from urllib.parse import unquote, urlsplit
 
 from epistemic import CLAIM
@@ -22,8 +23,19 @@ FIELD = re.compile(r"^\s*(?:[-*]\s+)?([^:]{1,60}):(.*)$")
 BINDING = re.compile(r"Document-SHA256:\s*([0-9a-f]{64})", re.I)
 PAGE = re.compile(r"^\s*(?:[-*]\s+)?(?:Page|Página|p\.)\s+(\d+)\s*[:—–-]", re.I)
 DESTINATION = r"(?:<([^>\n]+)>|([^\s)>]+))"
-INLINE_LINK = re.compile(r"\]\(\s*" + DESTINATION)
+POSSIBLE_LINK = re.compile(r"\]\(\s*" + DESTINATION)
 REFERENCE_LINK = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*" + DESTINATION)
+# CommonMark permits a nesting limit for bare destinations (at least three levels).
+# The alternatives have disjoint first characters, including escaped punctuation.
+PUNCTUATION = re.escape(string.punctuation)
+ESCAPED_PUNCTUATION = rf"\\[{PUNCTUATION}]"
+PATH_ATOM = rf"(?:{ESCAPED_PUNCTUATION}|[^()\s<>\\]|\\(?![{PUNCTUATION}]))"
+path_part = PATH_ATOM
+for _ in range(8):
+    path_part = rf"(?:{PATH_ATOM}|\({path_part}*\))"
+LINK_TAIL = re.compile(r"\]\(\s*(?:<([^<>\n]+)>|(" + path_part + r"+))"
+                       r'''(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\)))?\s*\)''')
+LINK_TOKEN = re.compile(rf"{ESCAPED_PUNCTUATION}|`+|\[|\]")
 LABELS = {
     "question": ("research question", "question", "questão", "pergunta", "pergunta de pesquisa"),
     "claim": ("claim", "conclusion", "conclusions", "afirmação", "conclusão", "conclusões"),
@@ -93,6 +105,45 @@ def prose_lines(lines):
         yield "" if fence else line
 
 
+def link_path(match):
+    return re.sub(ESCAPED_PUNCTUATION, lambda escape: escape[0][1], match[1] or match[2])
+
+
+def code_span_ends(text):
+    # A code span closes at the next run of the same width within its paragraph.
+    next_run = {}
+    closing = {}
+    for run in reversed(list(re.finditer(r"`+|\n[ \t]*\n", text))):
+        if run[0].startswith("\n"):
+            next_run.clear()
+            continue
+        width = len(run[0])
+        closing[run.start()] = next_run.get(width, run.end())
+        next_run[width] = run.end()
+    return closing
+
+
+def inline_destinations(text):
+    """Yield declared inline links, skipping escaped brackets and matched code spans."""
+    if "](" not in text:
+        return
+    closing = code_span_ends(text)
+    brackets = 0
+    resume = 0
+    for token in LINK_TOKEN.finditer(text):
+        if token.start() < resume:
+            continue
+        if token[0].startswith("`"):
+            resume = closing.get(token.start(), token.end())
+        elif token[0] == "[":
+            brackets += 1
+        elif token[0] == "]" and brackets:
+            brackets -= 1
+            if link := LINK_TAIL.match(text, token.start()):
+                yield link_path(link)
+                resume = link.end()
+
+
 def visible_lines(reader, source, lines):
     """Clear recognized citation origins before deriving labels, excerpts or page aliases."""
     if reader.audience != "model" or not lines:
@@ -117,7 +168,12 @@ def visible_lines(reader, source, lines):
         text = "\n".join(block)
         # A standalone document supplies no native receipt or verified result origin.
         unresolved = bool(roots and CLAIM.search(text))
-        targets = [(m[1] or m[2], [source.path.parent]) for m in INLINE_LINK.finditer(text)]
+        # Origin checks also cover literal examples and incomplete-looking links.
+        targets = []
+        for candidate in POSSIBLE_LINK.finditer(text):
+            link = LINK_TAIL.match(text, candidate.start())
+            target = link_path(link) if link else candidate[1] or candidate[2]
+            targets.append((target, [source.path.parent]))
         for label in re.findall(r"\[([^\]]+)\]", text):
             key = " ".join(label.split()).casefold()
             targets.extend((target, [source.path.parent]) for target in definitions.get(key, ()))
@@ -152,7 +208,9 @@ def prose_passages(source, lines, start, end):
 
 
 def citing_passages(source, lines, start, end):
-    return [p for p in prose_passages(source, lines, start, end) if INLINE_LINK.search(p["text"])]
+    # Keep existing paragraph selectors, even for a passage illustrating link syntax.
+    # Only cited_resources turns actual inline links into dependency edges.
+    return [p for p in prose_passages(source, lines, start, end) if POSSIBLE_LINK.search(p["text"])]
 
 
 def document_entries(source, lines):
@@ -244,6 +302,50 @@ REVIEW_FILENAME = "RESEARCH-REVIEW.md"
 STUDY_FILENAME = "RESEARCH-STUDY.md"
 
 
+def citation_lines(lines):
+    """Keep Markdown literals out of the citation index while retaining source positions."""
+    code_markup = str.maketrans("[]<", "xxx")
+    comment_markup = str.maketrans("[]", "xx")
+    paragraph = False
+    prepared = []
+    for line in lines:
+        if not paragraph and line[:4].expandtabs(4).startswith("    "):
+            # A block of indented code cannot interrupt an existing prose paragraph.
+            prepared.append(line.translate(code_markup))
+        else:
+            prepared.append(line)
+            paragraph = bool(line.strip()) and not HEADING.match(line)
+
+    text = "\n".join(prepared)
+    if "<!--" not in text:
+        return prepared
+    closing = code_span_ends(text)
+    start = resume = 0
+    pieces = []
+    for token in re.finditer(rf"{ESCAPED_PUNCTUATION}|`+|<!--", text):
+        if token.start() < resume:
+            continue
+        if token[0].startswith("`"):
+            resume = closing.get(token.start(), token.end())
+        elif token[0] == "<!--":
+            end = text.find("-->", token.end())
+            resume = len(text) if end < 0 else end + 3
+            pieces.append(text[start:token.start()])
+            pieces.append(text[token.start():resume].translate(comment_markup))
+            start = resume
+    pieces.append(text[start:])
+    return "".join(pieces).split("\n")
+
+
+def document_excerpts(source, lines, trace_citations):
+    excerpts = list(document_entries(source, lines))
+    plain = all(e["details"]["basis"] == "author annotation" for e in excerpts)
+    if plain and trace_citations:
+        # Target each citing paragraph. An edge to the file would also reach unrelated claims.
+        excerpts.extend(citing_passages(source, lines, 0, len(lines)))
+    return excerpts, plain
+
+
 def cited_resources(reader, source, excerpts):
     """Index local inline citations as declarations at this document version, without reading targets."""
     resources = {}
@@ -251,9 +353,11 @@ def cited_resources(reader, source, excerpts):
         # A section with indexed paragraphs supplies context. Its paragraphs own the citations.
         if excerpt["related"]:
             continue
-        for link in INLINE_LINK.finditer(excerpt["text"]):
+        paragraphs = re.split(r"\n[ \t]*\n", excerpt["text"])
+        targets = (target for paragraph in paragraphs for target in inline_destinations(paragraph))
+        for target in targets:
             try:
-                dest = urlsplit(link[1] or link[2])
+                dest = urlsplit(target)
                 path = Path(unquote(dest.path))
                 if dest.scheme or dest.netloc or not path.parts or path.is_absolute():
                     continue
@@ -291,15 +395,19 @@ def collect(reader, document, review=None, *, trace_citations=True):
     if lines is None or not any(line.strip() for line in lines):
         reader.partial("Document text is unavailable; inspect the source for locators and passages.")
     else:
-        excerpts = list(document_entries(source, lines))
-        if all(e["details"]["basis"] == "author annotation" for e in excerpts):
+        excerpts, plain = document_excerpts(source, lines, trace_citations)
+        if plain:
             item["text"] = "\n".join(lines).strip()
-            # Target the citing paragraph. An edge to the file would also reach unrelated claims.
-            if trace_citations:
-                excerpts.extend(citing_passages(source, lines, 0, len(lines)))
         entries.extend(excerpts)
         item["related"].extend(e["selector"] for e in excerpts)
         if trace_citations:
+            prepared = citation_lines(lines)
+            if prepared != lines:
+                # Evidence and selectors stay bound to the original text. Only edges use
+                # the projection in which editorial and example links are inactive.
+                projected, _ = document_excerpts(source, prepared, True)
+                original = set(item["related"])
+                excerpts = [e for e in projected if e["selector"] in original]
             entries.extend(cited_resources(reader, source, excerpts))
     if review is None:
         item["details"]["review"] = "No separate review supplied."

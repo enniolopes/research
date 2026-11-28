@@ -46,13 +46,15 @@ def response(checks, effect="checked", **extra):
 
 def initialize(root: Path) -> dict:
     path = root / ".research/project.json"
-    if path.exists():
-        value = load(path)
-        validate(value)
-        return value
-    git(root, "rev-parse", "--is-inside-work-tree")
-    value = {"schema_version": "project@1", "project_id": str(uuid4()), "created_at": now()}
-    atomic(path, value)
+    if not path.exists():
+        git(root, "rev-parse", "--is-inside-work-tree")
+        candidate = {"schema_version": "project@1", "project_id": str(uuid4()), "created_at": now()}
+        try:
+            atomic(path, candidate, replace=False)
+        except FileExistsError:
+            pass  # A concurrent initialization published its identity first.
+    value = load(path)
+    validate(value)
     return value
 
 
