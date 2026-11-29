@@ -384,6 +384,8 @@ def import_attempt(root: Path, operation_id: str) -> dict:
                 or confirmatory_identity(step.get("confirmatory")) != confirmatory_identity(request)
                 or request["target"] != request.get("hypothesis")):
             raise RecoveryRequired("Original inquiry does not identify this frozen analysis.")
+        if not entry.get("observed_at"):
+            raise RecoveryRequired("The journal has no observed start time for this attempt.")
         marker = event(project["project_id"], operation_id, "EXECUTION_STARTED", request["target"],
                        observed_at=entry["observed_at"], extensions={"inquiry": binding})
         # One logical start per operation, including after loss of a local import acknowledgement.

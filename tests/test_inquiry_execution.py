@@ -211,6 +211,21 @@ class InquiryExecutionTests(unittest.TestCase):
             self.assertEqual(result["disposition"], "RECOVER")
             self.assertEqual({p.name: p.read_bytes() for p in path.parent.glob("*.json")}, before)
 
+    def test_missing_observation_time_cannot_be_replaced_by_the_import_time(self):
+        (self.root / "analysis/run.py").write_text("raise SystemExit(7)\n")
+        fixtures.commit(self.root, "Freeze a failing analysis")
+        binding = self.cli("view", "status", "--format", "json")["inquiries"][0]["next"]["inquiry_binding"]
+        request = self.request(binding)
+        self.assertEqual(self.cli("supervise", "run", request=request)["disposition"], "BLOCK")
+        operation = request["operation_id"]
+        journal = fixtures.events.runtime(self.root) / operation / "operation.json"
+        data = json.loads(journal.read_bytes())
+        data["observed_at"] = None
+        fixtures.events.atomic(journal, data)
+        result = self.cli("supervise", "import-attempt", "--id", operation)
+        self.assertEqual(result.get("disposition"), "RECOVER", result)
+        self.assertFalse((self.root / f".research/events/EVT-{operation}.json").exists())
+
     def test_unfinished_attempt_survives_interruption_during_import(self):
         binding = self.cli("view", "status", "--format", "json")["inquiries"][0]["next"]["inquiry_binding"]
         request = self.request(binding)
