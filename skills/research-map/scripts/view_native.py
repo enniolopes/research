@@ -13,7 +13,8 @@ import contracts
 import epistemic
 import validate
 from git_integrity import offline_tree_git
-from view_document import FIELD, prose_lines
+from research_markdown import claim_annotations, prose_lines
+from view_document import FIELD
 
 
 def local_path(root, name):
@@ -327,14 +328,12 @@ def decision_entries(reader, root, doc, controlled):
 
 
 def claim_entries(doc):
-    for match in epistemic.CLAIM.finditer(doc.text):
+    for row, column, match in claim_annotations(doc.lines, doc.name):
         claim, _, result, decides = match.groups()
-        line_start = doc.text.rfind("\n", 0, match.start()) + 1
-        line = doc.text.count("\n", 0, match.start()) + 1
-        prefix = doc.text[line_start:match.start()].rsplit("-->", 1)[-1].strip()
-        if not prefix and line > 1:
-            prefix = doc.lines[line - 2].strip()
-        yield doc.entry("claim", claim.upper(), f"L{line}:{match.start() - line_start + 1}",
+        prefix = doc.lines[row][:column].rsplit("-->", 1)[-1].strip()
+        if not prefix and row:
+            prefix = doc.lines[row - 1].strip()
+        yield doc.entry("claim", claim.upper(), f"L{row + 1}:{column + 1}",
                         prefix, [claim.upper()], result=result.upper(),
                         decides=decides.upper() if decides else None, basis="manuscript annotation")
 
