@@ -20,6 +20,24 @@ Resolve mechanical omissions independently, batch related review and interrupt t
 
 When an active inquiry names the hypothesis and frozen execution, include the [versioned inquiry binding](inquiry.md#bind-a-confirmatory-execution) in the `FIT_CONFIRMATORY` request. Use the inquiry's recorded attempt to choose the next step after execution.
 
+## Project criteria before a fit or result admission
+
+For either action, select the active REF or its qualified criterion in `action@1.reference_set`. For a required `independent_review`, put the REVIEW ID in `evidence_refs`. The reviewer must judge the named criterion for the specific action and return a positive verdict with verified separation. The manifest may have empty `claims` and `coverage.claim_ids` when it evaluates a fit or a result. Record the examined resource descriptors in `coverage.documents` and keep the normal report, dependency bindings, attestation and limitations.
+
+For example, a reviewer who examined calibration for H1 can return this optional scope in the REVIEW manifest. Replace the placeholders with the two scientific freeze commits.
+
+```json
+{"extensions":{"action_criteria":{
+  "action":"FIT_CONFIRMATORY","target":"H1","execution_id":"EXEC-1",
+  "protocol_freeze":"<protocol commit>","analysis_plan_freeze":"<plan commit>",
+  "criteria":["REF-2#QC-1"]
+}}}
+```
+
+Include the frozen protocol, plan, EXEC JSON and every declared input and environment file in the reviewed coverage. For `ADMIT_RESULT`, the scope instead uses `action`, `target` (e.g. `R1`), `run_id` (e.g. `RUN-1`), `run_commit` (the output commit) and `criteria`. Include the result artifact and committed RUN receipt in coverage. The reviewer identifies explicit paths and exact bytes at or before `reviewed_commit`, after the applicable REF and scientific freezes exist. The action may be requested at a later commit containing the review.
+
+A claim-only review, an unverified separation witness or a review of different bytes leaves the criterion open. The other REF verification methods (`mechanical`, `bounded_assessment`, `human`) currently have no action-specific witness. A required criterion using one of them remains pending. Advisory criteria and studies without applicable requirements can proceed under the usual core checks. Existing v1 records retain their fingerprint.
+
 ## Operator interface
 
 Use the installed plugin's `skills/research-map/scripts/research.py` as the dispatcher:
