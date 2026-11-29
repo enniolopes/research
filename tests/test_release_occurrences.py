@@ -23,7 +23,7 @@ class ReleaseOccurrenceTests(unittest.TestCase):
         self.assertEqual(result["disposition"], "ALLOW", result)
         fixtures.commit(self.root, "consolidate adoption of C1 in the body")
 
-    def supplement(self, text, *, extra_criterion=None):
+    def supplement(self, text, *, claim_id="C1", extra_criterion=None, verdict="PASS"):
         review = copy.deepcopy(self.primary)
         review["id"] = "REVIEW-2"
         witness = fixtures.supervise.attest(self.root, review["id"], "external-reviewer", "REVIEW_ATTESTED",
@@ -31,13 +31,17 @@ class ReleaseOccurrenceTests(unittest.TestCase):
         review["reviewer"]["attestation_ref"] = witness["attestation_ref"]
         path = ".research/reviews/REVIEW-2.md"
         report = self.root / path
-        report.write_text("VERDICT: PASS\nC1 in the supplement: " + text + "\n")
+        report.write_text(f"VERDICT: {verdict}\n{claim_id} in the supplement: {text}\n")
         review["report"] = {"path": path, "sha256": fixtures.resources.fingerprint(report.read_bytes())}
         supplement = fixtures.resources.resource(self.root, "manuscript", "supplement",
                                                   "documents/supplement.md", self.study.freeze)
         review["resources"]["RES-PAPER"] = supplement
         review["dependencies"][0]["current_path"] = supplement["path"]
-        review["claims"][0]["text"] = text
+        review["claims"][0].update(id=claim_id, text=text)
+        review["coverage"]["claim_ids"] = [claim_id]
+        review["verdict"] = verdict
+        if verdict == "FAIL":
+            review["claims"][0]["result"] = "inadequate"
         if extra_criterion:
             review["reference_set"].append(extra_criterion.split("#")[0])
             review["claims"][0]["criteria"].append(extra_criterion)
@@ -78,6 +82,23 @@ class ReleaseOccurrenceTests(unittest.TestCase):
         self.assert_proposals(record, "BLOCK", "ambiguous")
         del record["resources"]["RES-SUPPLEMENT"]
         self.assert_proposals(record, "ALLOW")
+
+    def test_inventory_only_requires_claims_on_package_members(self):
+        record = self.supplement(self.alternative, claim_id="C2")
+        self.assert_proposals(record, "BLOCK", "inventory")
+        del record["resources"]["RES-SUPPLEMENT"]
+        self.assert_proposals(record, "ALLOW")
+
+    def test_stale_review_still_blocks_even_when_its_claim_is_outside_the_package(self):
+        record = self.supplement(self.alternative, claim_id="C2")
+        del record["resources"]["RES-SUPPLEMENT"]
+        (self.root / "documents/supplement.md").write_text("A changed population.\n")
+        self.assert_proposals(record, "REQUIRE_JUDGMENT", "review REVIEW-2 is STALE")
+
+    def test_negative_review_still_blocks_even_when_its_claim_is_outside_the_package(self):
+        record = self.supplement(self.alternative, claim_id="C2", verdict="FAIL")
+        del record["resources"]["RES-SUPPLEMENT"]
+        self.assert_proposals(record, "BLOCK", "release review is not PASS")
 
     def test_supplement_cannot_discharge_criterion_for_inventoried_body_occurrence(self):
         reference = copy.deepcopy(self.study.ref)

@@ -46,7 +46,7 @@ def evaluate(store: Store, record: dict) -> list[tuple[str, str]]:
     ids = [x["id"] for x in inventory]
     if len(set(ids)) != len(ids):
         outcomes.append(("FAIL", "ambiguous release inventory: repeated material claim ID"))
-    if set(ids) != {key[0] for key in criteria_by_occurrence}:
+    if set(ids) != set(package_wordings):
         outcomes.append(("FAIL", "release inventory differs from reviewed material claims"))
     decision_occurrences = set()
     for rid in sorted(record["decision_refs"]):
