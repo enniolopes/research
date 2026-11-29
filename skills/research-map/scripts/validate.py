@@ -28,13 +28,27 @@ A check with nothing to examine reports NOT_VERIFIED, never PASS. Exit 1 on any 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    from git_integrity import offline_tree_git
+except ModuleNotFoundError:
+    # Support hosts loading this standalone script by file location.
+    _spec = importlib.util.spec_from_file_location("git_integrity", Path(__file__).with_name("git_integrity.py"))
+    assert _spec and _spec.loader
+    _integrity = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_integrity)
+    offline_tree_git = _integrity.offline_tree_git
 
 # Minimal operational state. Other history belongs in its authoritative artifact.
 SECTIONS = ["Layout", "Question", "Hypotheses", "Gates", "Deferred", "Last session"]
@@ -458,7 +472,24 @@ def iter_files(root: Path, paths: list[str], suffixes: set[str]) -> list[Path]:
     return files
 
 
-def aggregate_values(files: list[Path]) -> list[float]:
+def aggregate_blobs(root: Path, revision: str, paths: list[str]) -> list[tuple[Path, str]]:
+    """Enumerate ordinary files in the committed Layout, even if deleted locally."""
+    names = [Path(raw) for raw in paths]
+    if any(name.is_absolute() or ".." in name.parts for name in names):
+        raise ValueError("aggregate paths must be study-relative")
+    tree = offline_tree_git(root, "ls-tree", "-rz", revision, "--", *(str(name) for name in names))
+    files = []
+    for entry in tree.split(b"\0"):
+        if entry:
+            header, raw_name = entry.split(b"\t", 1)
+            mode, _, oid = header.split()
+            name = Path(os.fsdecode(raw_name))
+            if mode in {b"100644", b"100755"} and name.suffix.lower() in AGGREGATE_SUFFIXES:
+                files.append((name, oid.decode("ascii")))
+    return files
+
+
+def aggregate_values(files: Iterable[tuple[Path, str]]) -> list[float]:
     values: list[float] = []
 
     def walk(obj) -> None:
@@ -476,8 +507,7 @@ def aggregate_values(files: list[Path]) -> list[float]:
             for v in obj:
                 walk(v)
 
-    for file in files:
-        text = file.read_text(encoding="utf-8", errors="replace")
+    for file, text in files:
         if file.suffix.lower() == ".json":
             try:
                 walk(json.loads(text))
@@ -523,11 +553,23 @@ def is_identifier(line: str, start: int) -> bool:
 def check_numbers(root: Path, layout: dict[str, list[str]], min_int: int) -> Result:
     result = Result("numbers")
     documents = iter_files(root, layout.get("documents", []) + layout.get("_brief", []), DOC_SUFFIXES)
-    aggregates = iter_files(root, layout.get("aggregates", []), AGGREGATE_SUFFIXES)
-    if not documents or not aggregates:
-        result.unverified(f"nothing to check: {len(documents)} document(s), {len(aggregates)} aggregate file(s) in Layout")
+    paths = layout.get("aggregates", [])
+    if not documents or not paths:
+        result.unverified("no documents or aggregate paths to check in Layout")
         return result
-    matcher = Matcher(aggregate_values(aggregates))
+    revision = None
+    try:
+        top = offline_tree_git(root, "rev-parse", "--show-toplevel")
+        if Path(os.fsdecode(top.removesuffix(b"\n"))).resolve() != root.resolve():
+            raise ValueError("study directory is not the repository root")
+        revision = offline_tree_git(root, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+        aggregates = aggregate_blobs(root, revision, paths)
+        matcher = Matcher(aggregate_values(
+            (path, offline_tree_git(root, "cat-file", "blob", oid).decode("utf-8", errors="replace"))
+            for path, oid in aggregates))
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        result.unverified(f"could not inspect committed aggregates at {revision or 'HEAD (unavailable)'}")
+        matcher = None
     checked = 0
     markers = 0
     for doc in documents:
@@ -543,6 +585,8 @@ def check_numbers(root: Path, layout: dict[str, list[str]], min_int: int) -> Res
                 markers += 1
                 if not marker.group(1):
                     result.fail(f"{doc.relative_to(root)}:{lineno}  rm:ignore without a reason — write `<!-- rm:ignore: <why this number has no aggregate> -->`")
+                continue
+            if matcher is None:
                 continue
             line = URL_OR_DOI.sub(" ", raw)
             for match in NUMBER.finditer(line):
@@ -563,7 +607,13 @@ def check_numbers(root: Path, layout: dict[str, list[str]], min_int: int) -> Res
                 if any(matcher.has(sign * v, d) or (percent and matcher.has(sign * v / 100, d + 2)) for v, d in readings):
                     continue
                 result.fail(f"{doc.relative_to(root)}:{lineno}  {token}")
-    result.summary = (f"{checked} numbers in {len(documents)} document(s) against {len(aggregates)} aggregate file(s); "
+    if matcher is None:
+        return result
+    if not checked and not aggregates:
+        result.unverified(f"no numbers or committed aggregate files to compare at {revision}")
+        return result
+    result.summary = (f"{checked} numbers in {len(documents)} document(s) against {len(aggregates)} "
+                      f"aggregate file(s) at {revision} (presence at quoted precision); "
                       f"{markers} rm:ignore marker(s)")
     return result
 
