@@ -8,7 +8,7 @@ from pathlib import Path
 import epistemic
 import review
 from contracts import ContractError, DIRECTORIES, load, validate
-from events import RecoveryRequired, check_anchor, inquiry_completion
+from events import RecoveryRequired, check_anchor, inquiry_execution
 from resources import applicability, ancestor, committed_unchanged, fingerprint, first_commit, frozen_bytes, git, resolve, verify
 
 PLANNING_DIRECTORIES = {schema: DIRECTORIES[schema] for schema in ("inquiry@1", "event@1")}
@@ -17,7 +17,7 @@ PLANNING_DIRECTORIES = {schema: DIRECTORIES[schema] for schema in ("inquiry@1", 
 def planning_record(record):
     if record["schema_version"] == "inquiry@1":
         return record["stage"] == "planning"
-    return bool(inquiry_completion(record))
+    return bool(inquiry_execution(record))
 
 
 @dataclass

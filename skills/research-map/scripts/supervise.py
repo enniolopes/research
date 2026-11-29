@@ -17,7 +17,7 @@ import validate as structural
 import release
 import review
 from contracts import CORE_RULES, CORE_VERSION, DIRECTORIES, RULES_SHA256, ContractError, canonical, confirmatory_identity, digest, inquiry_link, inquiry_step_binding, load, loads, schema_files, validate
-from events import ProjectLock, RecoveryRequired, anchor, atomic, begin, check_anchor, event, finish, git_dir, inquiry_attempt, inquiry_completion, journal, now, runtime, unfinished, write_execution_events
+from events import ProjectLock, RecoveryRequired, anchor, atomic, begin, check_anchor, event, finish, git_dir, inquiry_attempt, inquiry_execution, journal, now, runtime, unfinished, write_execution_events
 from resources import ancestor, applicability, committed_unchanged, fingerprint, frozen_bytes, git, head, safe_path
 from supervision_state import Store, check_supervision
 
@@ -174,11 +174,14 @@ def inquiry_fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
 
     if matching_rounds:
         for eid in store.committed:
-            previous = inquiry_completion(store.records[eid])
+            previous = inquiry_execution(store.records[eid])
             if previous and (prior := matching_rounds.get(previous["id"])):
                 path = safe_path(store.root, store.paths[prior["id"]])
-                if inquiry_step_binding(prior, fingerprint(path.read_bytes())) == previous:
-                    return [("NOT_VERIFIED", "This frozen analysis already completed. Inspect its recorded effects.")]
+                event_record = store.records[eid]
+                if event_record["subject"] == hypothesis and inquiry_step_binding(prior, fingerprint(path.read_bytes())) == previous:
+                    if event_record["type"] == "EXECUTION_COMPLETED":
+                        return [("NOT_VERIFIED", "This frozen analysis already completed. Inspect its recorded effects.")]
+                    return [("NOT_VERIFIED", "This frozen analysis was attempted. Inspect recovery and possible exposure.")]
         if inquiry_attempt(store.root, request["project_id"], analysis):
             return [("NOT_VERIFIED", "This frozen analysis already has an execution attempt. Inspect its effects and possible exposure.")]
     return [("PASS", "Execution matches the exact active inquiry version and criterion.")] if binding else []
@@ -343,6 +346,57 @@ def admit(root: Path, request: dict) -> dict:
         return result
 
 
+def import_attempt(root: Path, operation_id: str) -> dict:
+    """Export only a bound start observed in this worktree's failed or unfinished FIT."""
+    project = load(safe_path(root, ".research/project.json"))
+    validate(project)
+    if project["schema_version"] != "project@1":
+        raise ContractError("expected the study project identity")
+    with ProjectLock(root, project["project_id"], operation_id):
+        path = runtime(root) / operation_id / "operation.json"
+        entry = load(path)
+        request = entry.get("request")
+        validate(request)
+        binding = inquiry_link(request)
+        if (request.get("action") != "FIT_CONFIRMATORY" or not binding
+                or request["project_id"] != project["project_id"]
+                or entry.get("operation_id") != operation_id or request["operation_id"] != operation_id
+                or entry.get("request_sha256") != digest(request)):
+            raise RecoveryRequired("Expected the original linked FIT request for this project and operation.")
+        result = entry.get("result")
+        started = entry.get("stage") == "EXECUTION_STARTED" and result is None
+        failed = (entry.get("stage") == "completed" and isinstance(result, dict)
+                  and result.get("effect") == "executed" and result.get("disposition") == "BLOCK")
+        if not (started or failed):
+            raise RecoveryRequired("Import-attempt requires a failed or unfinished execution. Use import-execution for success.")
+        check_anchor(root)
+        base = request["base_commit"]
+        inquiry_path = ".research/inquiries/" + binding["id"] + ".json"
+        if not ancestor(root, base, head(root)) or any(
+                committed_unchanged(root, source)[0] != "PASS" for source in (".research/project.json", inquiry_path)):
+            raise RecoveryRequired("Original project, inquiry or execution base unavailable in this history.")
+        raw = frozen_bytes(root, base, inquiry_path)
+        inquiry = loads(raw)
+        validate(inquiry)
+        step = inquiry["next_action"]
+        if (inquiry["project_id"] != project["project_id"] or not step
+                or inquiry_step_binding(inquiry, fingerprint(raw)) != binding
+                or confirmatory_identity(step.get("confirmatory")) != confirmatory_identity(request)
+                or request["target"] != request.get("hypothesis")):
+            raise RecoveryRequired("Original inquiry does not identify this frozen analysis.")
+        marker = event(project["project_id"], operation_id, "EXECUTION_STARTED", request["target"],
+                       observed_at=entry["observed_at"], extensions={"inquiry": binding})
+        # One logical start per operation, including after loss of a local import acknowledgement.
+        marker["id"] = "EVT-" + operation_id
+        relative = ".research/events/" + marker["id"] + ".json"
+        prior, why = committed_unchanged(root, relative)
+        if prior == "FAIL":
+            raise RecoveryRequired(why)
+        existed = safe_path(root, relative).exists()
+        ids = write_execution_events(root, [marker], exclusive=True)
+        return {"effect": "checked" if existed else "admitted", "event_ids": ids, "consolidated": prior == "PASS"}
+
+
 def import_execution(root: Path, operation_id: str) -> dict:
     project = load(root / ".research/project.json")
     with ProjectLock(root, project["project_id"], operation_id):
@@ -401,7 +455,7 @@ def exit_code(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["init", "propose", "run", "admit", "resume", "validate", "import-execution", "attest", "release-inspect", "graph", "schemas", "capabilities"])
+    parser.add_argument("command", choices=["init", "propose", "run", "admit", "resume", "validate", "import-execution", "import-attempt", "attest", "release-inspect", "graph", "schemas", "capabilities"])
     parser.add_argument("--root", default=".")
     parser.add_argument("--request", help="JSON path or - for stdin; keep transport outside the execution worktree")
     parser.add_argument("--id")
@@ -430,13 +484,13 @@ def main(argv=None):
             check = check_supervision(root)
             result = {"effect": "checked", "status": check.status, "summary": check.summary, "issues": check.lines}
             result["disposition"] = "BLOCK" if check.status == "FAIL" else "REQUIRE_EVIDENCE" if args.strict and check.status == "NOT_VERIFIED" else "ALLOW"
-        elif args.command == "import-execution":
+        elif args.command in ("import-execution", "import-attempt"):
             if not args.id:
                 raise ContractError("--id operation UUID required")
             from uuid import UUID
             if str(UUID(args.id)) != args.id:
                 raise ContractError("invalid operation UUID")
-            result = import_execution(root, args.id)
+            result = (import_attempt if args.command == "import-attempt" else import_execution)(root, args.id)
         elif args.command == "attest":
             if not all((args.id, args.identity, args.kind, args.disclosure)):
                 raise ContractError("attest requires --id, --identity, --kind and --disclosure")
