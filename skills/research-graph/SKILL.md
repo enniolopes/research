@@ -38,9 +38,11 @@ python3 "${RESEARCH_GRAPH_DIR}/scripts/graph.py" why T1 RESEARCH.map
 python3 "${RESEARCH_GRAPH_DIR}/scripts/graph.py" changed DATA1 RESEARCH.map
 ```
 
-`trace` walks a claim toward executed evidence and planned test. `why` walks prerequisites. `changed` reports candidate downstream consequences after a changed datum/result/assumption; it is navigation, never automatic invalidation.
+For a claim, result or run, `trace` and `why` follow the manuscript annotations and RUN receipts. For each reachable RUN they identify the hypothesis, assumption wording, check and failure action in `analysis-plan.md` at its declared `analysis_plan_freeze`. The freeze must be in the run's history and precede the output commit. A receipt with an `execution_freeze` must also place the plan at or before that execution boundary. An unavailable freeze, hypothesis or test is reported as `NOT_VERIFIED`. A recorded assumption alone gives no evidence that its check passed.
 
-The current analysis plan is not historical truth for old runs. Historical decisions use the run's recorded freezes and source inspection, not this projection.
+Query the planned test directly with `why T1` for the current working-tree prerequisites. `changed` uses the current recorded relations to locate candidate downstream consequences. Inspect the relevant frozen plan before revising a historical conclusion.
+
+This graph is a local inspection tool. For model-facing reads governed by a study's access policy, use the [study views](../research-map/SKILL.md#study-views) with the model audience.
 
 ## Versioned decision and release view
 

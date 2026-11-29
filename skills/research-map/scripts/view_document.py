@@ -234,15 +234,22 @@ def document_entries(source, lines, annotations):
             yield from prose_passages(source, lines, index + 1, end)
 
 
-def review_entry(reader, report, document):
-    lines = report.lines()
-    if not lines or not any(line.strip() for line in lines):
-        reader.partial("The supplied review has no usable UTF-8 text.")
-        return None
-    first = next(i for i, line in enumerate(lines) if line.strip())
+def review_binding(lines):
+    """Read the single document fingerprint declared at the start of a report."""
+    first = next((i for i, line in enumerate(lines) if line.strip()), None)
+    if first is None:
+        return None, None
     declarations = [i for i, line in enumerate(lines) if line.strip().lower().startswith("document-sha256:")]
     match = BINDING.fullmatch(lines[first].strip())
-    digest = match[1].lower() if match and declarations == [first] else None
+    return first, match[1].lower() if match and declarations == [first] else None
+
+
+def review_entry(reader, report, document):
+    lines = report.lines() or []
+    first, digest = review_binding(lines)
+    if first is None:
+        reader.partial("The supplied review has no usable UTF-8 text.")
+        return None
     if digest == document.version:
         binding = "matched"
     elif digest:
