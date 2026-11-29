@@ -311,6 +311,41 @@ class SupervisionTests(unittest.TestCase):
         result = supervise.run(self.root, self.request("FIT_CONFIRMATORY", "H1"))
         self.assertNotEqual(result["disposition"], "ALLOW")
 
+    def test_unknown_origin_requires_evidence_before_confirmatory_execution(self):
+        path = self.root / "analysis-plan.md"
+        original = path.read_text()
+        for declaration in ("Generated from: ?", "Generated from: TBD", "",
+                            "Generated from:", "Generated from: none\nGenerated from: DATA1",
+                            "```markdown\nGenerated from: none\n```",
+                            "<!-- example\nGenerated from: none\n-->",
+                            "    Generated from: none"):
+            with self.subTest(declaration=declaration):
+                path.write_text(original.replace("Generated from: none", declaration))
+                self.freeze = commit(self.root, "freeze origin declaration")
+                request = self.request("FIT_CONFIRMATORY", "H1")
+                for action in ("propose", "run"):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPTS / "research.py"), "supervise", action,
+                         "--root", str(self.root), "--request", "-"],
+                        input=json.dumps(request), text=True, capture_output=True)
+                    response = json.loads(result.stdout)
+                    self.assertEqual(response["disposition"], "REQUIRE_EVIDENCE", response)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertFalse((self.root / "aggregates/r1.txt").exists())
+                    self.assertFalse((events.runtime(self.root) / request["operation_id"] / "operation.json").exists())
+
+    def test_unknown_origin_in_another_hypothesis_does_not_block_the_requested_fit(self):
+        path = self.root / "analysis-plan.md"
+        original = path.read_text()
+        second = original[original.index("## H1"):].replace("## H1", "## H2").replace(
+            "Generated from: none", "Generated from: ?")
+        path.write_text(original + "\n" + second)
+        self.freeze = commit(self.root, "freeze independent hypotheses")
+        self.assertEqual(supervise.epistemic.check_plan(self.root)[0].status, "NOT_VERIFIED")
+        response = supervise.run(self.root, self.request("FIT_CONFIRMATORY", "H1"))
+        self.assertEqual(response["disposition"], "ALLOW", response)
+        self.assertTrue((self.root / "aggregates/r1.txt").is_file())
+
     def test_snapshot_staleness_lock_and_history_recovery(self):
         request = self.request("FIT_CONFIRMATORY", "H1")
         (self.root / "unrelated.txt").write_text("new\n"); commit(self.root)

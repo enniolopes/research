@@ -12,6 +12,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 try:
+    from research_markdown import prose_lines
+except ModuleNotFoundError:
+    _md_spec = importlib.util.spec_from_file_location("research_markdown", Path(__file__).with_name("research_markdown.py"))
+    assert _md_spec and _md_spec.loader
+    _markdown = importlib.util.module_from_spec(_md_spec)
+    _md_spec.loader.exec_module(_markdown)
+    prose_lines = _markdown.prose_lines
+
+
+try:
     from git_integrity import unchanged_history
 except ModuleNotFoundError:
     _integrity_spec = importlib.util.spec_from_file_location("git_integrity", Path(__file__).with_name("git_integrity.py"))
@@ -66,6 +76,7 @@ def field_value(body: str, name: str) -> str:
 
 
 def h_blocks(text: str) -> list[tuple[str, str]]:
+    text = "\n".join(prose_lines(text.splitlines(), hide_comments=True))
     matches = list(H_HEADING.finditer(text))
     out: list[tuple[str, str]] = []
     for index, match in enumerate(matches):
@@ -88,8 +99,12 @@ def parse_layout(map_path: Path) -> dict[str, list[str]]:
 
 
 def plan_entry(body: str) -> dict:
-    generated = field_value(body, "Generated from")
-    generated_ids = [] if generated.lower() in EMPTY else [x.upper() for x in re.findall(r"DATA\d+", generated, re.I)]
+    origins = re.findall(r"^ {0,3}Generated from[ \t]*:(.*)$", body, re.I | re.M)
+    generated = ", ".join(value.strip() for value in origins)
+    generated_ids = re.findall(r"\bDATA\d+\b", generated.upper())
+    origin_known = len(origins) == 1 and (
+        generated.lower() == "none" or re.fullmatch(r"DATA\d+(?:\s*,\s*DATA\d+)*", generated, re.I) is not None
+    )
     assumptions = [
         {"id": assumption.upper(), "text": text.strip(), "check": check.upper(), "failure": failure.strip()}
         for assumption, text, check, failure in ASSUMPTION_ROW.findall(body)
@@ -103,6 +118,7 @@ def plan_entry(body: str) -> dict:
         "primary_test": primary,
         "mode": field_value(body, "Mode").lower(),
         "generated_raw": generated,
+        "origin_known": origin_known,
         "generated_from": generated_ids,
         "dependence": field_value(body, "Dependence"),
         "may_claim": field_value(body, "May claim"),
@@ -131,7 +147,7 @@ def is_empty(value: str) -> bool:
     return value.strip().strip("*`").lower() in EMPTY
 
 
-def check_plan(root: Path) -> tuple[Result, dict[str, dict], str]:
+def check_plan(root: Path, *, exposure_target: str | None = None) -> tuple[Result, dict[str, dict], str]:
     result = Result("plan")
     index, freeze, text = parse_plan(root)
     path = root / "analysis-plan.md"
@@ -183,7 +199,11 @@ def check_plan(root: Path) -> tuple[Result, dict[str, dict], str]:
             if is_empty(assumption["failure"]):
                 result.fail(f"{label}: {assumption['check']} has no prospective failure action")
         generated_raw = plan["generated_raw"]
-        if not generated_raw:
+        if plan["mode"] == "confirmatory" and not plan["origin_known"]:
+            if exposure_target is None or hypothesis == exposure_target:
+                result.unverified("confirmatory origin requires clarification")
+                result.lines.append(f"{label}: declare one `Generated from: none | DATA<n>, ...` before confirmatory execution")
+        elif not generated_raw:
             result.fail(f"{label}: missing `Generated from: none | DATA<n>, ...`")
         elif generated_raw.lower() not in EMPTY and not plan["generated_from"]:
             result.fail(f"{label}: Generated from must use DATA<n> ids or `none`")
@@ -339,6 +359,7 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
         registration = str(data.get("registration", "")).strip()
         frozen_primary = ""
         frozen_generated: list[str] = []
+        frozen_origin_known = False
         frozen_tests: set[str] = set()
         temporal_ready = False
         execution_ready = False
@@ -419,7 +440,8 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
                         else:
                             frozen_entry = frozen_index[hypothesis]
                             frozen_primary = frozen_entry["primary_test"]
-                            frozen_generated = list(frozen_entry["generated_from"])
+                            frozen_generated = frozen_entry["generated_from"]
+                            frozen_origin_known = frozen_entry["origin_known"]
                             frozen_tests = frozen_entry["tests"]
                             if frozen_entry["mode"] != "confirmatory":
                                 result.fail(f"{rel}: {hypothesis} was not confirmatory at analysis-plan freeze {plan_freeze}")
@@ -521,6 +543,7 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
         run_record = dict(data)
         run_record["_frozen_primary_test"] = frozen_primary
         run_record["_frozen_generated_from"] = frozen_generated
+        run_record["_frozen_origin_known"] = frozen_origin_known
         run_index[run_id] = run_record
 
         inputs = data.get("inputs", [])
@@ -738,13 +761,15 @@ def check_exposure(plan: dict[str, dict], runs: dict[str, dict]) -> Result:
         hypothesis = str(run.get("hypothesis", "")).upper()
         if run.get("_frozen_primary_test"):
             # A successfully recovered frozen plan is authoritative even when Generated from: none.
-            generated = set(run.get("_frozen_generated_from", []))
+            generated = set(run["_frozen_generated_from"])
+            if not run["_frozen_origin_known"]:
+                result.unverified("confirmatory origin unresolved at the analysis-plan freeze")
+                result.lines.append(f"{run_id}: {hypothesis} has an unresolved `Generated from` declaration at its freeze")
         else:
             # Best-effort fallback only when temporal plan recovery was unavailable. The runs check
             # already marks temporal provenance NOT_VERIFIED in that case.
             generated = set(plan.get(hypothesis, {}).get("generated_from", []))
-            if generated:
-                unverifiable += 1
+            unverifiable += 1
         if not generated:
             continue
         independent_inputs = {
