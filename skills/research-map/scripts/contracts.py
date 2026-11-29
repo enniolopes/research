@@ -292,8 +292,10 @@ def validate(data: dict) -> None:
         inquiry_errors(data, errors)
     if version in ("action@1", "event@1") and "inquiry" in data.get("extensions", {}):
         check(data["extensions"]["inquiry"], INQUIRY_LINK, "$.extensions.inquiry", errors)
-        if data.get("action") != "FIT_CONFIRMATORY" and data.get("type") != "EXECUTION_COMPLETED":
-            errors.append("inquiry links identify confirmatory execution requests and completion events")
+        linked_start = (data.get("type") == "EXECUTION_STARTED" and data.get("origin") == "research-cli"
+                        and data.get("observation") == "instrumented")
+        if data.get("action") != "FIT_CONFIRMATORY" and data.get("type") != "EXECUTION_COMPLETED" and not linked_start:
+            errors.append("inquiry links require a confirmatory request, completion, or instrumented execution start")
     if errors:
         raise ContractError("; ".join(errors))
 
@@ -330,7 +332,7 @@ def inquiry_errors(record, errors):
 
 
 def inquiry_link(data):
-    """Read the optional link from a confirmatory request or its completion event."""
+    """Read the optional link from a confirmatory request or its recorded execution event."""
     extensions = data.get("extensions")
     return extensions.get("inquiry") if isinstance(extensions, dict) else None
 

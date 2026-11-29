@@ -1,5 +1,6 @@
 """Confirmatory actions follow the inquiry proposal through the public CLI."""
 import json
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -128,6 +129,127 @@ class InquiryExecutionTests(unittest.TestCase):
         blocked = self.cli("supervise", "run", request=self.request(binding))
         self.assertEqual(blocked["disposition"], "REQUIRE_EVIDENCE", blocked)
         self.assertEqual(fixtures.events.unfinished(self.root), [])
+
+    def test_failed_attempt_becomes_visible_in_a_clone_only_after_sharing_the_event(self):
+        (self.root / "analysis/run.py").write_text("print('private run log')\nraise SystemExit(7)\n")
+        fixtures.commit(self.root, "Freeze a failing analysis")
+        def inquiry(root):
+            return self.cli("view", "status", "--format", "json", "--audience", "model", root=root)["inquiries"][0]
+
+        binding = inquiry(self.root)["next"]["inquiry_binding"]
+        request = self.request(binding)
+        self.assertEqual(self.cli("supervise", "run", request=request)["disposition"], "BLOCK")
+        with tempfile.TemporaryDirectory() as clone:
+            fixtures.git(self.root, "clone", "--quiet", str(self.root), clone)
+            self.assertEqual(inquiry(clone)["next"]["state"], "proposed")
+            (self.root / "failed-output.tmp").write_text("private partial output")
+            args = ("supervise", "import-attempt", "--id", request["operation_id"])
+            admitted = self.cli(*args)
+            self.assertFalse(admitted["consolidated"])
+            eid, = admitted["event_ids"]
+            relative = ".research/events/" + eid + ".json"
+            content = (self.root / relative).read_bytes()
+            marker = json.loads(content)
+            self.assertEqual(marker["type"], "EXECUTION_STARTED")
+            self.assertEqual(marker["extensions"], {"inquiry": binding})
+            self.assertFalse(marker["members"])
+            self.assertNotIn(b"private", content)
+            self.assertEqual(self.cli(*args)["event_ids"], [eid])
+            fixtures.git(self.root, "add", "--", relative)
+            fixtures.git(self.root, "commit", "-m", "Share only the attempt")
+            self.assertEqual(self.cli(*args)["event_ids"], [eid])
+            self.assertEqual((self.root / relative).read_bytes(), content)
+            self.assertEqual(inquiry(clone)["next"]["state"], "proposed")
+            fixtures.git(clone, "pull", "--ff-only")
+            received = inquiry(clone)
+            self.assertEqual(received["next"], {"state": "recover_execution"})
+            self.assertEqual(len(received["executions"]), 1)
+            self.assertEqual(received["executions"][0]["source"], "committed_event")
+            blocked = self.cli("supervise", "run", request=self.request(binding), root=clone)
+            self.assertEqual(blocked["disposition"], "REQUIRE_EVIDENCE", blocked)
+            self.assertFalse((Path(clone) / "failed-output.tmp").exists())
+
+    def test_assessment_can_share_a_failed_followup_run_after_unrelated_files_change(self):
+        successor = {**self.record, "id": "INQ-2", "stage": "assessment", "supersedes": "INQ-1",
+                     "observation": {"text": "Reviewed the stated design.", "resource_ref": "RES-PROTOCOL"}}
+        path = fixtures.write(self.root, ".research/inquiries/INQ-2.json", successor)
+        (self.root / "analysis/run.py").write_text("raise SystemExit(7)\n")
+        fixtures.commit(self.root, "Assess an earlier round and propose a subsequent analysis")
+        binding = fixtures.contracts.inquiry_step_binding(successor, fixtures.resources.fingerprint(path.read_bytes()))
+        request = self.request(binding)
+        self.assertEqual(self.cli("supervise", "run", request=request)["disposition"], "BLOCK")
+        (self.root / ".research/reviews").mkdir(exist_ok=True)
+        (self.root / ".research/reviews/unfinished.json").write_text("{")
+        imported = self.cli("supervise", "import-attempt", "--id", request["operation_id"])
+        self.assertFalse(imported["consolidated"])
+        eid, = imported["event_ids"]
+        self.assertEqual(json.loads((self.root / f".research/events/{eid}.json").read_bytes())["extensions"]["inquiry"], binding)
+
+    def test_import_attempt_rejects_a_success_and_conflicting_event(self):
+        binding = self.cli("view", "status", "--format", "json")["inquiries"][0]["next"]["inquiry_binding"]
+        request = self.request(binding)
+        self.assertEqual(self.cli("supervise", "run", request=request)["disposition"], "ALLOW")
+        cmd = ("supervise", "import-attempt", "--id", request["operation_id"])
+        self.assertEqual(self.cli(*cmd)["disposition"], "RECOVER")
+        directory = self.root / ".research/events"
+        self.assertFalse(any(json.loads(p.read_bytes()).get("operation_id") == request["operation_id"]
+                             for p in directory.glob("*.json")))
+
+        # A completed event conflicts even if the originating journal reports failure.
+        (self.root / "aggregates/r1.txt").unlink()
+        (self.root / "analysis/run.py").write_text("raise SystemExit(7)\n")
+        fixtures.commit(self.root, "Freeze a failing analysis in an independent clone")
+        with tempfile.TemporaryDirectory() as clone:
+            fixtures.git(self.root, "clone", "--quiet", str(self.root), clone)
+            request = self.request(binding)
+            self.assertEqual(self.cli("supervise", "run", request=request, root=clone)["disposition"], "BLOCK")
+            evt = fixtures.events.event(self.study.project, request["operation_id"], "EXECUTION_COMPLETED", "H1",
+                                        extensions={"inquiry": binding})
+            path = fixtures.write(Path(clone), ".research/events/" + evt["id"] + ".json", evt)
+            before = {p.name: p.read_bytes() for p in path.parent.glob("*.json")}
+            result = self.cli("supervise", "import-attempt", "--id", request["operation_id"], root=clone)
+            self.assertEqual(result["disposition"], "RECOVER")
+            self.assertEqual({p.name: p.read_bytes() for p in path.parent.glob("*.json")}, before)
+
+    def test_missing_observation_time_cannot_be_replaced_by_the_import_time(self):
+        (self.root / "analysis/run.py").write_text("raise SystemExit(7)\n")
+        fixtures.commit(self.root, "Freeze a failing analysis")
+        binding = self.cli("view", "status", "--format", "json")["inquiries"][0]["next"]["inquiry_binding"]
+        request = self.request(binding)
+        self.assertEqual(self.cli("supervise", "run", request=request)["disposition"], "BLOCK")
+        operation = request["operation_id"]
+        journal = fixtures.events.runtime(self.root) / operation / "operation.json"
+        data = json.loads(journal.read_bytes())
+        data["observed_at"] = None
+        fixtures.events.atomic(journal, data)
+        result = self.cli("supervise", "import-attempt", "--id", operation)
+        self.assertEqual(result.get("disposition"), "RECOVER", result)
+        self.assertFalse((self.root / f".research/events/EVT-{operation}.json").exists())
+
+    def test_unfinished_attempt_survives_interruption_during_import(self):
+        binding = self.cli("view", "status", "--format", "json")["inquiries"][0]["next"]["inquiry_binding"]
+        request = self.request(binding)
+        with patch.object(fixtures.supervise.execute, "load_spec",
+                          side_effect=[fixtures.supervise.execute.load_spec(self.root, "EXEC-1"), KeyboardInterrupt]):
+            with self.assertRaises(KeyboardInterrupt):
+                fixtures.supervise.run(self.root, request)
+        operation = request["operation_id"]
+        self.assertIn(operation, fixtures.events.unfinished(self.root))
+        atomic = fixtures.events.atomic
+
+        def stop_after_event(path, value, **kwargs):
+            atomic(path, value, **kwargs)
+            raise OSError("fixture interruption after durable write")
+
+        with patch.object(fixtures.events, "atomic", side_effect=stop_after_event):
+            with self.assertRaises(OSError):
+                fixtures.supervise.import_attempt(self.root, operation)
+        directory = self.root / ".research/events"
+        before = {p.name: p.read_bytes() for p in directory.glob("*.json")}
+        imported = self.cli("supervise", "import-attempt", "--id", operation)
+        self.assertEqual(len(imported["event_ids"]), 1)
+        self.assertEqual({p.name: p.read_bytes() for p in directory.glob("*.json")}, before)
+        self.assertIn(operation, fixtures.events.unfinished(self.root))
 
     def test_recovery_survives_a_new_round_for_the_same_analysis(self):
         (self.root / "analysis/run.py").write_text("print('possible exposure')\nraise SystemExit(7)\n")

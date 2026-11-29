@@ -145,14 +145,14 @@ def inquiry_attempt(root: Path, project_id: str, analysis: tuple[str, str]) -> b
     return False
 
 
-def inquiry_completion(record: dict):
-    if (record.get("schema_version") == "event@1" and record["type"] == "EXECUTION_COMPLETED"
+def inquiry_execution(record: dict):
+    if (record.get("schema_version") == "event@1" and record["type"] in ("EXECUTION_STARTED", "EXECUTION_COMPLETED")
             and record["observation"] == "instrumented" and record["origin"] == "research-cli"):
         return inquiry_link(record)
     return None
 
 
-def write_execution_events(root: Path, expected: list[dict]) -> list[str]:
+def write_execution_events(root: Path, expected: list[dict], *, exclusive=False) -> list[str]:
     """Reuse the events of a partially imported execution under the project lock."""
     operation_id = expected[0]["operation_id"]
     by_kind = {record["type"]: record for record in expected}
@@ -166,16 +166,22 @@ def write_execution_events(root: Path, expected: list[dict]) -> list[str]:
         if not isinstance(kind, str):
             raise RecoveryRequired("Existing import contains a malformed event type.")
         if kind not in by_kind:
+            if exclusive:
+                raise RecoveryRequired("Conflicting event type for this execution operation. Inspect the existing import.")
             continue
         validate(record)
         candidate = by_kind[kind]
-        if (path.stem != record["id"] or kind in existing
+        if (path.stem != record["id"] or kind in existing or (exclusive and record["id"] != candidate["id"])
                 or record != {**candidate, "id": record["id"], "recorded_at": record["recorded_at"]}):
             raise RecoveryRequired(f"Conflicting {kind} event for this operation. Inspect the existing import.")
         existing[kind] = record["id"]
     for kind, record in by_kind.items():
         if kind not in existing:
             validate(record)
-            atomic(directory / (record["id"] + ".json"), record)
+            path = directory / (record["id"] + ".json")
+            if exclusive:
+                atomic(path, record, replace=False)
+            else:
+                atomic(path, record)
             existing[kind] = record["id"]
     return [existing[record["type"]] for record in expected]

@@ -8,7 +8,7 @@ import re
 
 import view_native
 from contracts import ContractError, DIRECTORIES, digest, inquiry_step_binding, loads, validate
-from events import RecoveryRequired, inquiry_completion
+from events import RecoveryRequired, inquiry_execution
 from resources import applicability, fingerprint, resolve, safe_path
 from supervision_state import PLANNING_DIRECTORIES, Store, planning_record
 
@@ -365,14 +365,16 @@ def _project(reader, store):
                 edge(by_record[reference_id], selector)
     if isinstance(store, Store):
         for event_id, record in sorted(store.records.items()):
-            binding = inquiry_completion(record)
+            binding = inquiry_execution(record)
             if not binding or event_id not in store.committed or binding["id"] not in by_record:
                 continue
             node = entries[by_record[binding["id"]]]
             action = node["details"]["recorded_action"]
-            if action and node["version"] == binding["sha256"] and action["criterion"] == binding["criterion"]:
+            if (action and node["version"] == binding["sha256"] and action["criterion"] == binding["criterion"]
+                    and (action.get("confirmatory") or {}).get("hypothesis") == record["subject"]):
                 node["details"]["executions"].append({
-                    "operation_id": record["operation_id"], "state": "executed",
+                    "operation_id": record["operation_id"],
+                    "state": "executed" if record["type"] == "EXECUTION_COMPLETED" else "attempted",
                     "source": "committed_event", "event_id": event_id,
                 })
     inquiries = {}
