@@ -27,3 +27,7 @@ selector with `view explain`, or `view impact PATH --root . --audience model` fo
 cited study-relative path. Impact shows the sections citing that path. This
 declaration alone does not verify the underlying data or their current contents.
 Native maps and supervised studies retain their existing visibility rules.
+
+## Close an external review
+
+Deliver the version-linked assessment when the requested claims have a disposition grounded in located evidence. Identify the scope of inspection, unresolved questions and the smallest action that could settle each material uncertainty. Record the separate-context review outcome or its explicit `NOT_VERIFIED` status. A negative or qualified assessment can complete the review assignment. If reproducing a result was also requested, report whether that work was completed and keep any unavailable verification visible.

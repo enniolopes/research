@@ -578,6 +578,7 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
                 )
 
         run_record = dict(data)
+        run_record["_receipt_path"] = rel
         run_record["_frozen_primary_test"] = frozen_primary
         run_record["_frozen_generated_from"] = frozen_generated
         run_record["_frozen_origin_known"] = frozen_origin_known

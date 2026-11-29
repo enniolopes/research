@@ -39,6 +39,22 @@ class InstructionTopologyTests(unittest.TestCase):
             self.assertIn("Are departures late?", result.stdout)
             self.assertIn("Obtain timestamps.", result.stdout)
 
+    def test_public_closure_routes_reach_each_procedure(self):
+        skill = ROOT / "skills/scientific-method"
+        instructions = (skill / "SKILL.md").read_text()
+        section = re.search(r"^## Closing the study deliverable\n(.*?)(?=^## |\Z)",
+                            instructions, re.M | re.S)
+        self.assertIsNotNone(section, "public skill needs a closure entry point")
+        links = re.findall(r"\]\((reference/[\w-]+\.md)#([\w-]+)\)", section[1])
+        self.assertEqual({path for path, _ in links}, {
+            "reference/inference-and-revision.md", "reference/08-publication.md",
+            "reference/external-review.md",
+        })
+        for path, anchor in links:
+            headings = re.findall(r"^## (.+)$", (skill / path).read_text(), re.M)
+            with self.subTest(path=path):
+                self.assertIn(anchor, {heading.lower().replace(" ", "-") for heading in headings})
+
     def test_phase_and_skill_reference_paths_resolve(self):
         surfaces = list((ROOT / "skills").glob("*/SKILL.md"))
         surfaces += list((ROOT / "skills/scientific-method/reference").glob("*.md"))

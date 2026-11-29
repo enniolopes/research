@@ -193,7 +193,15 @@ After commit, change it only by a later block with `Supersedes: D-<k>`.
 
 Lead with what the study can currently answer. Show the observation or source, why it warrants that answer, and where the reasoning stops. If a consequential uncertainty remains, name the feasible observation that would change the answer and the decision it would inform. When the question is still taking shape, say what is missing to investigate it. Ground this account in the existing artifacts and their recorded conditions for revision. Link to the authoritative detail. If a preflight blocks the work, explain the missing evidence or decision and the legitimate route forward.
 
-A research is complete when every hypothesis has a terminal state, material claims passed current separate-context adversarial review, publication requirements passed, and the map records the final state.
+## Closing the study deliverable
+
+Close against the question and the deliverable the user requested. In the study’s existing record, state the answer the evidence warrants, point to that evidence, delimit the answer’s scope, and record consequential open questions or what would reopen it. If missing evidence prevents the requested judgment, identify what is blocked and what would resolve it. A bounded inconclusive answer can itself complete the inquiry.
+
+Follow the closure procedure for the work performed:
+
+- [Documentary inquiry](reference/inference-and-revision.md#close-a-documentary-inquiry)
+- [Quantitative analysis and publication](reference/08-publication.md#close-a-quantitative-analysis)
+- [Review of an external manuscript](reference/external-review.md#close-an-external-review)
 
 ## Versioned decision supervision (opt-in)
 
