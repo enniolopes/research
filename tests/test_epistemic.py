@@ -186,6 +186,7 @@ class EpistemicTests(unittest.TestCase):
                 "hypothesis": "H1",
                 "_frozen_generated_from": ["DATA2"],
                 "_frozen_primary_test": "T1",
+                "_frozen_origin_known": True,
                 "inputs": [{"id": "DATA2", "role": "validation"}],
             }
         }
@@ -202,6 +203,7 @@ class EpistemicTests(unittest.TestCase):
                 "hypothesis": "H1",
                 "_frozen_generated_from": ["DATA1"],
                 "_frozen_primary_test": "T1",
+                "_frozen_origin_known": True,
                 "_data_fingerprints": {"DATA1": "blob-x", "DATA2": "blob-x"},
                 "inputs": [{"id": "DATA2", "role": "validation"}],
             }
@@ -209,6 +211,22 @@ class EpistemicTests(unittest.TestCase):
         result = epistemic.check_exposure(plan, runs)
         self.assertEqual(result.status, "FAIL")
         self.assertTrue(any("re-labels the same committed input content" in line for line in result.lines), result.lines)
+
+    def test_frozen_unknown_origin_survives_later_clarification(self):
+        plan_path = self.root / "analysis-plan.md"
+        original = plan_path.read_text()
+        plan_path.write_text(original.replace("Generated from: none", "Generated from: TBD"))
+        git(self.root, "commit", "-am", "freeze with unknown origin")
+        self.freeze = git(self.root, "rev-parse", "HEAD")
+        self.make_confirmatory_receipt(execution_spec="EXEC-1")
+        plan_path.write_text(original)
+        git(self.root, "commit", "-am", "clarify the current plan")
+        plan, _, _ = epistemic.parse_plan(self.root)
+        _, runs, results = epistemic.check_runs(self.root, self.root / "RESEARCH.map")
+        self.assertIn("R1", results)
+        exposure = epistemic.check_exposure(plan, runs)
+        self.assertEqual(exposure.status, "NOT_VERIFIED", exposure)
+        self.assertIn("RUN-1", " ".join(exposure.lines))
 
     def test_frozen_generated_none_does_not_inherit_current_exposure(self):
         plan = {"H1": {"generated_from": ["DATA2"]}}
@@ -218,6 +236,7 @@ class EpistemicTests(unittest.TestCase):
                 "hypothesis": "H1",
                 "_frozen_generated_from": [],
                 "_frozen_primary_test": "T1",
+                "_frozen_origin_known": True,
                 "inputs": [{"id": "DATA2", "role": "confirmatory"}],
             }
         }
