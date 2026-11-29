@@ -1,7 +1,6 @@
 """Release-package admission checks. Never submits or uploads a paper."""
 from __future__ import annotations
 
-import review
 from contracts import ContractError, digest
 from resources import fingerprint, frozen_bytes, resolve, safe_path, verify
 from typing import TYPE_CHECKING
@@ -10,13 +9,20 @@ if TYPE_CHECKING:
     from supervision_state import Store
 
 
+def occurrence(claim, owner, records):
+    resource = resolve(claim["resource_ref"], owner, records)
+    return claim["id"], claim["text"], digest(resource)
+
+
 def evaluate(store: Store, record: dict) -> list[tuple[str, str]]:
     root = store.root
     outcomes = []
     covered_criteria = set()
     reviewed_documents = set()
-    reviewed_claims = {}
-    for rid in record["review_refs"]:
+    criteria_by_occurrence = {}
+    package_members = {digest(value) for value in record["resources"].values()}
+    package_wordings = {}
+    for rid in sorted(record["review_refs"]):
         candidate = store.records.get(rid)
         if not candidate or candidate["schema_version"] != "review@1":
             outcomes.append(("NOT_VERIFIED", f"release review missing: {rid}"))
@@ -31,14 +37,19 @@ def evaluate(store: Store, record: dict) -> list[tuple[str, str]]:
             reviewed_documents.add(digest(resolve(item, candidate, store.records)))
         for claim in candidate["claims"]:
             if claim["result"] == "adequate":
-                reviewed_claims[claim["id"]] = (claim, candidate)
-                covered_criteria.update(claim["criteria"])
+                key = occurrence(claim, candidate, store.records)
+                criteria_by_occurrence.setdefault(key, set()).update(claim["criteria"])
+                _, _, resource_digest = key
+                if resource_digest in package_members:
+                    package_wordings.setdefault(claim["id"], set()).add(claim["text"])
     inventory = record["claim_inventory"]
     ids = [x["id"] for x in inventory]
-    if len(set(ids)) != len(ids) or set(ids) != set(reviewed_claims):
+    if len(set(ids)) != len(ids):
+        outcomes.append(("FAIL", "ambiguous release inventory: repeated material claim ID"))
+    if set(ids) != {key[0] for key in criteria_by_occurrence}:
         outcomes.append(("FAIL", "release inventory differs from reviewed material claims"))
-    decisions = {}
-    for rid in record["decision_refs"]:
+    decision_occurrences = set()
+    for rid in sorted(record["decision_refs"]):
         d = store.records.get(rid)
         if not d or d["schema_version"] != "decision@1":
             outcomes.append(("NOT_VERIFIED", f"release decision missing: {rid}"))
@@ -47,15 +58,18 @@ def evaluate(store: Store, record: dict) -> list[tuple[str, str]]:
         outcomes.extend(checks)
         if state != "CURRENT" or d["disposition"] not in ("adopt", "retain", "narrow"):
             outcomes.append(("STALE" if state == "STALE" else "NOT_VERIFIED", f"release decision {rid} is not a current adoption"))
-        decisions[d["target"]["id"]] = d
+        decision_occurrences.add(occurrence(d["target"], d, store.records))
     for item in inventory:
-        r = reviewed_claims.get(item["id"])
-        d = decisions.get(item["id"])
-        target = resolve(item["resource_ref"], record, store.records)
-        if not r or not d or r[0]["text"] != item["text"] or d["target"]["text"] != item["text"]:
-            outcomes.append(("FAIL", f"{item['id']}: release text lacks matching review and adoption"))
-        elif resolve(r[0]["resource_ref"], r[1], store.records) != target or resolve(d["target"]["resource_ref"], d, store.records) != target:
-            outcomes.append(("FAIL", f"{item['id']}: release/review/decision resource versions differ"))
+        key = occurrence(item, record, store.records)
+        claim_id, _, resource_digest = key
+        if resource_digest not in package_members:
+            outcomes.append(("FAIL", f"{claim_id}: inventoried claim is outside the release package"))
+        if len(package_wordings.get(claim_id, ())) > 1:
+            outcomes.append(("FAIL", f"{claim_id}: ambiguous material claim ID across reviewed package formulations"))
+        if key not in criteria_by_occurrence or key not in decision_occurrences:
+            outcomes.append(("FAIL", f"{claim_id}: release wording and resource version lack matching review and adoption"))
+        else:
+            covered_criteria.update(criteria_by_occurrence[key])
     for rid, value in record["resources"].items():
         outcomes.append(verify(root, value))
         if value["kind"] == "restricted_external":

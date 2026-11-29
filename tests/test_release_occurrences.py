@@ -76,6 +76,8 @@ class ReleaseOccurrenceTests(unittest.TestCase):
     def test_two_material_formulations_under_one_package_id_are_ambiguous(self):
         record = self.supplement(self.alternative)
         self.assert_proposals(record, "BLOCK", "ambiguous")
+        del record["resources"]["RES-SUPPLEMENT"]
+        self.assert_proposals(record, "ALLOW")
 
     def test_supplement_cannot_discharge_criterion_for_inventoried_body_occurrence(self):
         reference = copy.deepcopy(self.study.ref)
