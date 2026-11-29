@@ -12,6 +12,10 @@ For each material interpretation, cite the passage using an inline Markdown link
 
 On a correction, use the study view's impact query to locate candidate interpretations. Inspect the corrected passage in context before updating the account. Preserve separately supported readings and leave a reason for the revision in the study history. Seek separate-context review before releasing material claims. The study view supports navigation here; quantitative validators and run receipts apply when there is an actual quantitative analysis.
 
+## Close a documentary inquiry
+
+In `RESEARCH-STUDY.md`, answer the question for the identified corpus. Link each material interpretation to its source passage, explain how it supports the reading, and record any contrary passage or unresolved ambiguity that affects the answer. Name any material limit and the evidence that would warrant revisiting the reading. A later session can resume from this account with `view status` and inspect its cited sections with `view explain`. If the user requests release, obtain the separate-context review described above before releasing material claims.
+
 ## Choose criteria for the question and design
 
 When a methodological choice could change the answer, identify the claim at stake and what would justify it under the study's approach. The National Research Council develops two useful principles for empirical education research: choose a method capable of investigating the question and make the reasoning from evidence to conclusion explicit. In qualitative psychology, Levitt and colleagues assess methodological integrity through fidelity to the phenomenon and usefulness for the study's goals. [National Research Council, chapter 3](https://www.nationalacademies.org/read/10236/chapter/5) · [Levitt et al.](https://doi.org/10.1037/qup0000082)

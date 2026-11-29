@@ -85,7 +85,7 @@ For each research question, the aim is to explain what the evidence warrants, wh
 
 Research guides the agent to establish the question before choosing an analysis, record confirmatory choices before seeing their results, and write claims from inspected sources or executed evidence. New ideas remain open to exploration; a result-driven change is recorded rather than silently presented as confirmation.
 
-The agent keeps progress and the next action in `RESEARCH.map`; plans, decisions, results and reviews remain inspectable in your study repository. At consequential steps, missing evidence, review or human authority is made explicit. A useful outcome may be a narrower conclusion, an inconclusive result or a decision not to pursue the original question.
+The agent keeps progress in the study repository. A native analysis uses `RESEARCH.map`, a documentary inquiry uses `RESEARCH-STUDY.md`, and a standalone external assessment uses `RESEARCH-REVIEW.md`. Each route explains how to [close the requested work](skills/scientific-method/SKILL.md#closing-the-study-deliverable) and leave an answer another session can inspect. At consequential steps, missing evidence, review or human authority is made explicit. A useful outcome may be a narrower conclusion, an inconclusive result or a decision not to pursue the original question.
 
 The plugin supplies instructions and mechanical checks. It does not guarantee that every host action is intercepted, authenticate reviewer expertise, or establish scientific truth from a validator `PASS`. Prior exposure outside Git history must be disclosed; execution checks do not provide network or model isolation.
 

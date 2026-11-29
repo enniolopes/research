@@ -1,6 +1,12 @@
 # Phase 8 — Publication
 
-Run PUBLISH against the actual release target.
+## Close a quantitative analysis
+
+Account for every in-scope hypothesis in the native study record, with its terminal disposition and the evidence or reason for that disposition. Link numerical claims to results and their runs and record interpretation limits. For material conclusions, obtain [a current separate-context review](07-review.md), resolve or explicitly rebut its material findings and rerun the affected checks. If required work or review is pending, record the blocker and next action in `RESEARCH.map`. When the analysis is complete, record its final state there. An analysis delivered internally can end here.
+
+## Release the work
+
+When publication is requested, run PUBLISH against the actual release target.
 
 Re-check current venue, funder, repository, legal/ethical and institutional requirements at submission time rather than encoding changeable external policies in this runtime. Use persistent identifiers and archive code/aggregates when applicable and permitted; state access restrictions instead of pretending restricted data are open.
 
