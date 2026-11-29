@@ -83,7 +83,8 @@ def fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
     entry = plans.get(h)
     if not entry or entry["mode"] != "confirmatory" or frozen.lower() not in ("frozen", "yes", "true"):
         checks.append(("FAIL", "hypothesis and plan must be confirmatory and frozen"))
-    for field, path in (("protocol_freeze", "protocol.md"), ("analysis_plan_freeze", "analysis-plan.md")):
+    map_path = root / "RESEARCH.map"
+    for field in ("protocol_freeze", "analysis_plan_freeze"):
         revision = request.get(field)
         if not revision:
             checks.append(("NOT_VERIFIED", f"{field} missing before exposure"))
@@ -91,17 +92,24 @@ def fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
         try:
             if not ancestor(root, revision, request["base_commit"]):
                 checks.append(("FAIL", f"{field} does not precede execution freeze"))
+            path = "analysis-plan.md"
+            if field == "protocol_freeze":
+                path = epistemic.frozen_protocol_path(root, revision, map_path)
+                if path is None:
+                    checks.append(("NOT_VERIFIED", "protocol path unavailable at the scientific freeze"))
+                    continue
+                if map_path.is_file() and epistemic.protocol_path(epistemic.parse_layout(map_path)) != path:
+                    checks.append(("FAIL", "current protocol path differs from its scientific freeze"))
             old = frozen_bytes(root, revision, path)
             if old != safe_path(root, path).read_bytes():
                 checks.append(("FAIL", f"{path} differs from its scientific freeze"))
-            if path == "protocol.md" and h and h not in old.decode(errors="replace"):
+            if field == "protocol_freeze" and h and not epistemic.protocol_identifies(old.decode(errors="replace"), h):
                 checks.append(("FAIL", "hypothesis not identifiable in frozen protocol"))
         except (OSError, ContractError) as exc:
             checks.append(("NOT_VERIFIED", str(exc)))
     registration = request.get("registration", "").strip().lower()
     if registration in epistemic.EMPTY or registration in ("dry_run", "dry-run"):
         checks.append(("NOT_VERIFIED", "recorded registration required before confirmatory result exposure; DRY_RUN does not execute"))
-    map_path = root / "RESEARCH.map"
     if not map_path.exists():
         checks.append(("NOT_VERIFIED", "RESEARCH.map missing"))
     else:

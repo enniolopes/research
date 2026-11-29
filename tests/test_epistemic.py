@@ -125,6 +125,41 @@ class EpistemicTests(unittest.TestCase):
         result, _, _ = epistemic.check_runs(self.root, self.root / "RESEARCH.map")
         self.assertEqual(result.status, "PASS", result.lines)
 
+    def test_later_corrections_do_not_fill_the_frozen_commitment(self):
+        protocol = self.root / "protocol.md"
+        plan = self.root / "analysis-plan.md"
+        original = plan.read_text()
+        protocol.write_text("## H10\nAnother hypothesis.\n")
+        plan.write_text(original.replace("May not claim: mechanism", "May not claim:")
+                        .replace("CONFIRMED when: positive", "CONFIRMED when:"))
+        git(self.root, "commit", "-am", "freeze incomplete H1")
+        self.freeze = git(self.root, "rev-parse", "HEAD")
+        self.make_confirmatory_receipt(execution_spec="EXEC-1")
+        protocol.write_text("## H1\nIntended hypothesis.\n")
+        plan.write_text(original)
+        git(self.root, "commit", "-am", "clarify after the run")
+        result, runs, _ = epistemic.check_runs(self.root, self.root / "RESEARCH.map")
+        self.assertIn("RUN-1", runs)
+        self.assertEqual(result.status, "FAIL", result)
+        for detail in ("H1", "May not claim", "CONFIRMED when"):
+            self.assertTrue(any(detail in line and self.freeze in line for line in result.lines), result.lines)
+
+    def test_receipt_keeps_its_original_protocol_after_layout_changes(self):
+        map_path = self.root / "RESEARCH.map"
+        original = map_path.read_text()
+        (self.root / "protocol.md").rename(self.root / "methods.md")
+        map_path.write_text(original.replace("protocol: protocol.md", "protocol: methods.md"))
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-m", "freeze custom layout")
+        self.freeze = git(self.root, "rev-parse", "HEAD")
+        self.make_confirmatory_receipt(execution_spec="EXEC-1")
+        (self.root / "protocol.md").write_text("The new study concerns H10.\n")
+        map_path.write_text(original)
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-m", "redirect current protocol")
+        result, _, _ = epistemic.check_runs(self.root, map_path)
+        self.assertEqual(result.status, "PASS", result)
+
     def test_run_rejects_execution_spec_output_mismatch(self):
         self.make_confirmatory_receipt(execution_spec="EXEC-2")
         result, _, _ = epistemic.check_runs(self.root, self.root / "RESEARCH.map")
