@@ -5,8 +5,21 @@ working-copy checks and the meaning of a missing first commit.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
+
+
+_TREE_OPTIONS = ("--no-replace-objects", "--literal-pathspecs", "-c", "protocol.allow=never")
+
+
+def offline_tree_git(root, *args, input_bytes=None):
+    # Direct callers have the same offline contract as the public dispatcher.
+    result = subprocess.run(["git", *_TREE_OPTIONS, *args], cwd=root, input=input_bytes,
+                            capture_output=True, check=True,
+                            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "",
+                                 "GIT_OPTIONAL_LOCKS": "0"})
+    return result.stdout
 
 
 def unchanged_history(root: Path, path: str, initial: str) -> tuple[str, str]:

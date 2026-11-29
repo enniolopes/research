@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -151,6 +152,72 @@ Registration: none
         result, _ = validate.check_map(text, self.root)
         self.assertEqual(result.status, "FAIL")
         self.assertTrue(any("exactly one `Next:`" in line for line in result.lines), result.lines)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                               *args], cwd=self.root, text=True, capture_output=True, check=True).stdout.strip()
+
+    def numbers_cli(self, expected, revision=None):
+        cli = ROOT / "skills/research-map/scripts/research.py"
+        result = subprocess.run([sys.executable, str(cli), "validate", "--only", "numbers", "--offline", "--strict"],
+                                cwd=self.root, text=True, capture_output=True)
+        self.assertIn("RESULT " + expected, result.stdout, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 0 if expected == "PASS" else 1)
+        if revision:
+            self.assertIn(revision, result.stdout)
+
+    def test_numbers_compare_working_document_with_the_committed_aggregate_tree(self):
+        self.git("init", "-q")
+        (self.root / "RESEARCH.map").write_text(self.map_text([]))
+        (self.root / "documents/result.md").write_text("Measured 43.21 mm.")
+        table = self.root / "aggregates/table.json"
+        table.write_text('{"value": 16.7}')
+        self.git("add", ".")
+        self.git("commit", "-qm", "Record initial table")
+        first = self.git("rev-parse", "HEAD")
+        with self.subTest("absent from the recorded values"):
+            self.numbers_cli("FAIL", first)
+        draft = table.with_name("draft.csv")
+        draft.write_text("measurement,43.21")
+        with self.subTest("untracked aggregate"):
+            self.numbers_cli("FAIL", first)
+        draft.unlink()
+        table.write_text('{"value": 43.21}')
+        self.git("add", str(table))
+        with self.subTest("staged aggregate"):
+            self.numbers_cli("FAIL", first)
+        self.git("commit", "-qm", "Record revised estimate")
+        second = self.git("rev-parse", "HEAD")
+        with self.subTest("committed value"):
+            self.numbers_cli("PASS", second)
+        table.unlink()
+        with self.subTest("working copy deleted"):
+            self.numbers_cli("PASS", second)
+        self.git("add", "-u")
+        self.git("commit", "-qm", "Retire table")
+        with self.subTest("committed deletion"):
+            self.numbers_cli("FAIL", self.git("rev-parse", "HEAD"))
+
+    def test_numbers_report_unavailable_history_even_when_local_values_match(self):
+        (self.root / "RESEARCH.map").write_text(self.map_text([]))
+        (self.root / "documents/result.md").write_text("Measured 43.21 mm.")
+        table = self.root / "aggregates/table.json"
+        table.write_text('{"value": 43.21}')
+        with self.subTest("no Git repository"):
+            self.numbers_cli("NOT_VERIFIED")
+        self.git("init", "-q")
+        with self.subTest("unborn HEAD"):
+            self.numbers_cli("NOT_VERIFIED")
+        self.git("add", ".")
+        self.git("commit", "-qm", "Record table")
+        revision = self.git("rev-parse", "HEAD")
+        blob = self.git("rev-parse", "HEAD:aggregates/table.json")
+        (self.root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        with self.subTest("missing archived blob"):
+            self.numbers_cli("NOT_VERIFIED", revision)
+        (self.root / "documents/result.md").write_text("Measured 43.21 mm. <!-- rm:ignore -->")
+        with self.subTest("invalid ignore marker remains a known failure"):
+            self.numbers_cli("FAIL", revision)
 
     def test_disclosure_checks_first_column_too(self):
         (self.root / "documents" / "table.csv").write_text("3,label\n", encoding="utf-8")

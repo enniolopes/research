@@ -12,6 +12,7 @@ from pathlib import Path
 import contracts
 import epistemic
 import validate
+from git_integrity import offline_tree_git
 from view_document import FIELD, prose_lines
 
 
@@ -367,21 +368,11 @@ def receipt_inputs(receipt, run, downstream, versions=None, incomplete_runs=None
         yield resource
 
 
-_TREE_OPTIONS = ("--no-replace-objects", "--literal-pathspecs", "-c", "protocol.allow=never")
 _COMMIT_ID = re.compile(r"(?:[0-9a-f]{7,40}|[0-9a-f]{64})", re.I)
 
 
 def valid_revision(value):
     return isinstance(value, str) and _COMMIT_ID.fullmatch(value) is not None
-
-
-def offline_tree_git(root, *args, input_bytes=None):
-    # Direct callers have the same offline contract as the public dispatcher.
-    result = subprocess.run(["git", *_TREE_OPTIONS, *args], cwd=root, input=input_bytes,
-                            capture_output=True, check=True,
-                            env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "",
-                                 "GIT_OPTIONAL_LOCKS": "0"})
-    return result.stdout
 
 
 def input_objects(root, requests):
