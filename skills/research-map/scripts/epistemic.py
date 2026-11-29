@@ -12,12 +12,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 try:
-    from research_markdown import prose_lines
+    from research_markdown import claim_annotations, prose_lines
 except ModuleNotFoundError:
     _md_spec = importlib.util.spec_from_file_location("research_markdown", Path(__file__).with_name("research_markdown.py"))
     assert _md_spec and _md_spec.loader
     _markdown = importlib.util.module_from_spec(_md_spec)
     _md_spec.loader.exec_module(_markdown)
+    claim_annotations = _markdown.claim_annotations
     prose_lines = _markdown.prose_lines
 
 
@@ -46,7 +47,6 @@ except ModuleNotFoundError:
 EMPTY = {"", "-", "—", "none", "n/a", "na", "tbd", "?"}
 H_HEADING = re.compile(r"^##\s+(H\d+)\s*$", re.M)
 ASSUMPTION_ROW = re.compile(r"^\|\s*(A\d+)\s*\|\s*([^|]+?)\s*\|\s*(K\d+)\s*\|\s*([^|]+?)\s*\|\s*$", re.M)
-CLAIM = re.compile(r"<!--\s*claim:(C\d+)\s+(?:inference:(I\d+)\s+)?result:(R\d+)(?:\s+decides:(H\d+))?\s*-->", re.I)
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$", re.I)
 RUN_MODES = {"confirmatory", "exploratory", "validation"}  # validation is accepted for historical receipts
 ANALYSIS_ROLES = {"primary", "sensitivity", "specification", "diagnostic"}
@@ -760,7 +760,7 @@ def check_lineage(root: Path, map_path: Path, result_index: dict[str, dict]) -> 
     seen_claims: set[str] = set()
     for path in iter_documents(root, map_path):
         text = path.read_text(encoding="utf-8", errors="replace")
-        for match in CLAIM.finditer(text):
+        for _, _, match in claim_annotations(text.splitlines(), path):
             claim, _legacy_inference, result_id, decides = [value.upper() if value else "" for value in match.groups()]
             label = f"{path.relative_to(root)}:{claim}"
             annotations.append((label, claim, result_id, decides))

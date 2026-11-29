@@ -4,16 +4,20 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
 from collections import deque
 from pathlib import Path
 
-CLAIM = re.compile(
-    r"<!--\s*claim:(C\d+)\s+(?:inference:(I\d+)\s+)?result:(R\d+)(?:\s+decides:(H\d+))?\s*-->",
-    re.I,
-)
+# The graph is also used as a standalone script or imported directly by path.
+_markdown_path = Path(__file__).resolve().parents[2] / "research-map/scripts/research_markdown.py"
+_spec = importlib.util.spec_from_file_location("research_markdown", _markdown_path)
+assert _spec and _spec.loader
+_markdown = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_markdown)
+
 H_HEADING = re.compile(r"^##\s+(H\d+)\s*$", re.M)
 ASSUMPTION_ROW = re.compile(r"^\|\s*(A\d+)\s*\|.*?\|\s*(K\d+)\s*\|\s*([^|]+?)\s*\|\s*$", re.M)
 
@@ -178,7 +182,7 @@ def document_files(root: Path, layout: dict[str, list[str]]) -> list[Path]:
 def parse_claims(root: Path, layout: dict[str, list[str]], nodes: dict[str, dict], edges: set[tuple[str, str, str]]) -> None:
     for path in document_files(root, layout):
         text = path.read_text(encoding="utf-8", errors="replace")
-        for match in CLAIM.finditer(text):
+        for _, _, match in _markdown.claim_annotations(text.splitlines(), path):
             claim, _legacy_inference, result, decides = [x.upper() if x else "" for x in match.groups()]
             rel = str(path.relative_to(root))
             add_node(nodes, claim, "C", artifact=rel, decides=decides or None)
