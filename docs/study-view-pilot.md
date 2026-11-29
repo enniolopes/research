@@ -73,10 +73,10 @@ The coordinator supplies the following privately held files. Verify the SHA-256 
 
 | File | When to use it | SHA-256 |
 |---|---|---|
-| `research-44-retomada-codex-cloud.zip` | Start a coordination session. Contains the frozen interfaces, keys, allocation, prompts and a development case for the host check. | `6eb0a7b39e13f1c629d0972ac1242af838cc059b368b0d2d9112b81f5cbeae21` |
+| `research-m5-retomada.zip` | Resume #44 with the frozen interfaces, keys, allocation and development host check. Includes the evaluation Git history and the calibration and initial adoption records for #42, #43 and #45. | `94785fddece90129b3ea00097b1ee2244ccfb62790f7f673d13b2cda1d6cf680` |
 | `research-44-coordenacao.zip` | Audit an excerpt against the original documents and supplements. | `c9e3ae67f53085b1c4338b19eaae0f52bef01a5815df7dddd60b6e8c83727312` |
 
-1. Open `COMECE-AQUI.md` in the handoff archive. Run `sha256sum -c SHA256SUMS` there. Unpack its coordination archive separately and follow `ENSAIO.md` to reproduce the interfaces and allocation. Keep keys, future phases and the allocation outside participant workspaces.
+1. Open `COMECE-AQUI.md` in the handoff archive. Run `sha256sum -c SHA256SUMS` there. Unpack the enclosed `research-44-retomada-codex-cloud.zip` and follow its instructions to open `ENSAIO.md` to reproduce the interfaces and allocation. Keep keys, future phases and the allocation outside participant workspaces.
 2. Exercise the **actual participant host** with a development case. Record the served model version and settings, enforce the agreed tool, token and wall-time limits, and verify that the session receives phase two only after its first answer is recorded. The previous GPT CLI returned HTTP 401 despite a local login. Three conversation subagents completed a two-phase development case, but shared a filesystem and provided no attestation of the served build or cumulative token limit. [Host test](https://github.com/enniolopes/research/issues/44#issuecomment-7263447946)
 3. Once the host passes, freeze its settings and use the assigned order to run the 144 fresh sessions. Release only the assigned study, condition and phase to each participant. Keep the blinded judgments and observed human maintenance times in the evaluation project. If the host check fails, record the blocker in #44 and preserve the reserved cases for collection.
 
