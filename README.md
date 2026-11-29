@@ -77,6 +77,8 @@ The Markdown status view opens with a table showing which sources the query coul
 
 Replace the manuscript path with your file. Third-party or historical papers can also be reviewed without inventing a new protocol or execution history.
 
+For a conclusion based on a recorded run, ask “Can I still use C1 with the data in the current Git commit?” Research can compare the declared input versions and identify what needs inspection. Uncommitted data changes require a separate check.
+
 For each research question, the aim is to explain what the evidence warrants, why, and what could change that answer. Ask “Why do we interpret these times as scheduled departures?” or “The operator corrected its definitions. Which decisions relied on that file?” Research can trace a cited study file to the recorded reasoning and the observation that would reopen the decision. See the [study views](skills/research-map/SKILL.md#study-views) for terminal and JSON access.
 
 ## What to expect

@@ -1,10 +1,10 @@
 ---
 name: research-map
-description: Operational memory and mechanical validation across sessions for one research repository. Keeps a small RESEARCH.map pointing to authoritative artifacts, resumes state before work, updates on observable state changes, and composes structural and epistemic integrity checks for research 0.11. Normally invoked internally by scientific-method; direct modes remain available for debugging and power users.
+description: Operational memory and mechanical validation across sessions for one research repository. Keeps a small RESEARCH.map pointing to authoritative artifacts, resumes state before work, updates on observable state changes, and composes structural and epistemic integrity checks. Normally invoked internally by scientific-method; direct modes remain available for debugging and power users.
 when_to_use: Use internally at the start of an existing research session, after gate/hypothesis/registration/corrected-number changes, and before commits or release. Direct triggers include resume, status, validate, update the map, or initialize an existing research.
 license: CC-BY-NC-4.0
 metadata:
-  version: 0.11.5
+  version: 0.12.0
 argument-hint: 'status|init|resume|update|validate [path to study]'
 ---
 
@@ -52,9 +52,14 @@ For status, explanation and impact, answer solely from the view, including when 
 ```bash
 python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view status --root . --audience model
 python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view explain C1 --root . --audience model --format json
+python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view explain C1 --check-inputs committed --root . --audience model
 ```
 
-The status field describes query coverage. A scientific judgment needs a source, scope and author. Use the selector from the response when a short ID identifies several occurrences. For a changed study resource, pass its selector to `view impact` with the same root and audience. Inspect the reported support paths, remaining evidence and coverage before recording a revised judgment. A newly discovered dependency may need to be recorded first.
+The status field describes query coverage. For visible native runs or claims, `input_scope: not_checked` records that the status query did not compare input versions. A scientific judgment needs a source, scope and author. Use the selector from the response when a short ID identifies several occurrences. For a changed study resource, pass its selector to `view impact` with the same root and audience. Inspect the reported support paths, remaining evidence and coverage before recording a revised judgment. A newly discovered dependency may need to be recorded first.
+
+When asked whether a native claim still applies, use the committed-input check on that claim. It compares each visible run input at its recorded path with the file in the current Git commit. In JSON, `input_check.coverage` describes the comparison and each entry in `input_check.inputs` gives its state and basis. Use the selector to find the receipt and input path in the explanation. An absent file in the current commit is distinct from an input whose identity could not be verified. A matching execution-freeze comparison identifies the same file bytes as the declared pre-execution version. Evidence that the analysis actually used those bytes comes from the execution and its review. A legacy run commit identifies the archived version only. Uncommitted data edits are outside this check. If the target is ambiguous, use its returned occurrence selector. When a phase, access restriction or incomplete receipt limits the comparison, report what remains unknown.
+
+A changed input calls for checking whether the estimate or its interpretation changes. Preserve the historical receipt and give a new execution its own run and result identifiers. An authorship erratum can require a citation update while the reported table retains its scope. A causal reading of an unchanged coefficient still requires support from the study design. Historical replay separately tests regeneration at the recorded freeze.
 
 For a documentary inquiry, `view status --root .` resumes `RESEARCH-STUDY.md` when the root has no native state or external review. When several documents coexist, select the intended file with `--document FILE`; `view impact PATH --document FILE` traces inline citations relative to that file. Keep `--audience model` for model-facing reads.
 
@@ -66,7 +71,7 @@ Update only on observable events: gate state/evidence changed, hypothesis termin
 
 ## `validate`
 
-Run the composed 0.11 validator:
+Run the composed validator:
 
 ```bash
 python3 "${RESEARCH_MAP_DIR}/scripts/validate_all.py" RESEARCH.map --offline

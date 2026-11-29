@@ -100,6 +100,20 @@ class StatusDisplayTests(unittest.TestCase):
         self.assertIn("| Execution records | Run receipts: 1 · Results named in receipts: 1 |", rendered)
         self.assertIn("| Next action | inspect coverage |", rendered)
 
+    def test_status_distinguishes_recorded_claims_from_committed_input_checks(self):
+        case = native_cases.NativeStudyTests()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        args = ("--root", case.root, "--audience", "model")
+        self.assertNotIn("input_scope", json.loads(self.status(*args, "--format", "json")))
+        case.completed()
+        self.assertIn("| Recorded inputs |", self.status(*args))
+        report = json.loads(self.status(*args, "--format", "json"))
+        self.assertEqual(report.get("input_scope"), "not_checked")
+        claims = [e for e in report["entries"] if e["kind"] == "claim"]
+        self.assertEqual([e["details"].get("result") for e in claims], ["R1", "R2"])
+        self.assertTrue(all(e["details"]["support_status"] == "receipt unavailable" for e in claims))
+
     def test_native_status_discloses_the_scope_of_its_review_index(self):
         case = native_cases.NativeStudyTests()
         case.setUp()

@@ -51,6 +51,8 @@ def summary(entry):
               "judgment", "support_status", "limits", "revision_conditions", "refutation", "missing_labels")
     details = entry.get("details", {})
     if retained := {key: details[key] for key in fields if details.get(key)}:
+        if entry["kind"] == "claim" and details.get("result"):
+            retained["result"] = details["result"]
         if entry["kind"] == "finding" and details.get("rationale"):
             retained["rationale"] = preview(details["rationale"])
         result["details"] = retained
@@ -171,11 +173,40 @@ def link_inquiry_executions(entries, journal_complete):
             details["next"] = {"state": "verify_execution"}
 
 
+def input_report(inputs, status, incomplete):
+    states = {item["state"] for item in inputs}
+    coverage = "compared" if inputs else "not_compared"
+    if incomplete or status == "partial" or "unverified" in states:
+        coverage = "partial"
+    steps = []
+    if status == "ambiguous":
+        steps.append("Select the intended occurrence before comparing inputs.")
+    elif not inputs:
+        steps.append("No visible native receipt inputs could be compared for this selection.")
+    if states & {"changed", "absent"}:
+        steps.append("Inspect the differing input and its role before reusing the recorded result.")
+    if coverage == "partial":
+        steps.append("Resolve incomplete evidence before relying on this comparison.")
+    if any(item["basis"] == "run_commit" for item in inputs):
+        steps.append("A run-commit comparison identifies archived bytes. Execution-time identity remains unverified for those inputs.")
+    steps.append("Assess whether the design and recorded reasoning support the claim as worded.")
+    return {
+        "mode": "committed", "coverage": coverage, "inputs": inputs,
+        "scope": "Comparison of visible declared inputs with the captured Git commit. Working-tree edits are outside this check.",
+        "guidance": " ".join(steps),
+    }
+
+
 def query(args):
+    checking = getattr(args, "check_inputs", None) == "committed"
     for _ in range(2):
         reader = Reader(args.audience)
         reader.operation = args.operation
         entries = []
+        inputs = []
+        if checking:
+            reader.input_versions = {}
+            reader.incomplete_input_runs = set()
         revision = None
         if args.document is not None:
             entries = view_document.collect(reader, args.document, args.review)
@@ -206,14 +237,18 @@ def query(args):
                 if not any(args.target == e["selector"] or args.target in e.get("aliases", []) for e in entries):
                     if item := explicit_source(reader, root, args.target, entries):
                         entries.append(item)
+        status, items = select(entries, args.operation, args.target)
+        if checking and status == "complete" and reader.input_versions:
+            inputs = view_native.committed_inputs(reader, root, items, reader.captured_revision(root))
+            reader.observe_input_checks(inputs)
         if reader.stable():
-            status, items = select(entries, args.operation, args.target)
             # Lack of access or incomplete enumeration cannot prove a record absent.
             if reader.issues and status == "not_found":
                 status = "partial"
             break
     else:
         status, items = "partial", []
+        inputs = []
         entries = []
         reader.issues.clear()
         reader.partial("Inputs changed during both read attempts. Repeat the query.")
@@ -230,11 +265,14 @@ def query(args):
         "operation": args.operation,
         "status": status,
         "snapshot": {"input": "document" if args.document else "study",
-                     "revision": revision, "evaluated_at": reader.as_of.isoformat(),
+                     "revision": None if reader.model_policy_observed else revision, "evaluated_at": reader.as_of.isoformat(),
                      "id": reader.snapshot_id() if status != "partial" or items or inquiries else None},
         "entries": items,
         "issues": list(dict.fromkeys(reader.issues)),
     }
+    if checking:
+        incomplete = any(e["selector"] in reader.incomplete_input_runs for e in items)
+        result["input_check"] = input_report(inputs, status, incomplete)
     if args.operation != "status":
         result["target"] = items[0]["selector"] if items and status != "ambiguous" else None
     if args.operation == "impact":
@@ -245,6 +283,8 @@ def query(args):
         result["coverage"] = "Recorded grounds in inspected material. Missing judgments require assessment."
     else:
         result["coverage"] = "Recorded study overview. Use explain with a selector to inspect its grounds."
+        if any(e["kind"] in {"claim", "run", "result"} and e["selector"].startswith("native:") for e in items):
+            result["input_scope"] = "not_checked"
         result["inquiries"] = inquiries
         result["overview"] = overview(items, has_inquiries=bool(inquiries))
     return result
@@ -353,6 +393,8 @@ def status_indicators(report):
     if by_kind["run"] or by_kind["result"]:
         rows.append(("Execution records", f"Run receipts: {len(by_kind['run'])} · "
                      f"Results named in receipts: {len(by_kind['result'])}"))
+    if report.get("input_scope") == "not_checked":
+        rows.append(("Recorded inputs", "Historical record; current input versions have not been compared."))
     for kind, label in (("claim", "Recorded claims"), ("uncertainty", "Recorded uncertainty")):
         texts = [e["text"] for e in by_kind[kind] if e.get("text")]
         if texts:
@@ -396,6 +438,15 @@ def markdown(report):
     else:
         lines.append(f"**{report['status']}**")
     lines.extend(["", report["coverage"]])
+    if check := report.get("input_check"):
+        lines.extend(["", "## Committed input check", "", f"Comparison coverage: {check['coverage']}. {check['scope']}"])
+        by_selector = {e["selector"]: e for e in report["entries"]}
+        for item in check["inputs"]:
+            entry = by_selector[item["selector"]]
+            name = entry["details"]["recorded_path"]
+            lines.append(f"- {table_items([item['label']])} · {table_items([name])} "
+                         f"— {item['state']} ({item['basis']}) · {table_items([entry['source']])}")
+        lines.extend(["", check["guidance"]])
     if report.get("impact") == "no_declared_dependents":
         lines.extend(["", "No declared dependents found in the inspected material."])
     snapshot = report["snapshot"]
@@ -445,11 +496,15 @@ def main(argv=None):
     inputs.add_argument("--root", type=Path)
     inputs.add_argument("--document", type=Path)
     parser.add_argument("--review", type=Path)
+    parser.add_argument("--check-inputs", choices=("committed",),
+                        help="Compare visible native run inputs with their committed versions for this explanation.")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--audience", choices=("local", "model"), default="local")
     args = parser.parse_args(argv)
     if (args.operation == "status") != (args.target is None):
         parser.error("explain and impact require a target; status takes no target")
+    if args.check_inputs and (args.operation != "explain" or args.root is None):
+        parser.error("--check-inputs requires explain with --root")
     if args.review and not args.document:
         parser.error("--review requires --document")
     for name in ("root", "document", "review"):
