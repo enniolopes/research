@@ -71,8 +71,14 @@ class Result:
 
 
 def field_value(body: str, name: str) -> str:
-    match = re.search(r"^\s*" + re.escape(name) + r"\s*:\s*(.*?)\s*$", body, re.I | re.M)
+    match = re.search(r"^ {0,3}" + re.escape(name) + r"[ \t]*:([^\r\n]*)", body, re.I | re.M)
     return match.group(1).strip() if match else ""
+
+
+def protocol_identifies(text: str, hypothesis: str) -> bool:
+    token = re.compile(r"\b" + re.escape(hypothesis) + r"\b")
+    return any(token.search(line) for line in prose_lines(text.splitlines(), hide_comments=True)
+               if not line.startswith(("    ", "\t")))
 
 
 def h_blocks(text: str) -> list[tuple[str, str]]:
@@ -85,8 +91,7 @@ def h_blocks(text: str) -> list[tuple[str, str]]:
     return out
 
 
-def parse_layout(map_path: Path) -> dict[str, list[str]]:
-    text = map_path.read_text(encoding="utf-8", errors="replace")
+def parse_layout_text(text: str) -> dict[str, list[str]]:
     match = re.search(r"(?ms)^## Layout\s*$\n(.*?)(?=^## |\Z)", text)
     out: dict[str, list[str]] = {}
     if not match:
@@ -96,6 +101,31 @@ def parse_layout(map_path: Path) -> dict[str, list[str]]:
         if item:
             out[item.group(1)] = [p.strip().strip("`") for p in item.group(2).split(",") if p.strip()]
     return out
+
+
+def parse_layout(map_path: Path) -> dict[str, list[str]]:
+    return parse_layout_text(map_path.read_text(encoding="utf-8", errors="replace"))
+
+
+def protocol_path(layout: dict[str, list[str]]) -> str:
+    return (layout.get("protocol") or ["protocol.md"])[0]
+
+
+def frozen_protocol_path(root: Path, revision: str, map_path: Path) -> str | None:
+    """Use the map in the freeze. Before a map existed the conventional path was protocol.md."""
+    try:
+        relative = map_path.absolute().relative_to(root.absolute()).as_posix()
+    except ValueError:
+        return None
+    entry = git(root, "--literal-pathspecs", "ls-tree", "-z", revision, "--", relative)
+    if entry.returncode:
+        return None
+    if not entry.stdout:
+        return "protocol.md"
+    if not entry.stdout.startswith(("100644 blob ", "100755 blob ")):
+        return None
+    data = show_bytes(root, revision, relative)
+    return protocol_path(parse_layout_text(data.decode("utf-8", errors="replace"))) if data is not None else None
 
 
 def plan_entry(body: str) -> dict:
@@ -147,6 +177,19 @@ def is_empty(value: str) -> bool:
     return value.strip().strip("*`").lower() in EMPTY
 
 
+def check_commitment_fields(result: Result, plan: dict, label: str) -> None:
+    for key, display in [
+        ("dependence", "Dependence"),
+        ("may_claim", "May claim"),
+        ("may_not_claim", "May not claim"),
+        ("confirmed", "CONFIRMED when"),
+        ("refuted", "REFUTED when"),
+        ("inconclusive", "INCONCLUSIVE when"),
+    ]:
+        if is_empty(plan[key]):
+            result.fail(f"{label}: `{display}:` is missing or unresolved")
+
+
 def check_plan(root: Path, *, exposure_target: str | None = None) -> tuple[Result, dict[str, dict], str]:
     result = Result("plan")
     index, freeze, text = parse_plan(root)
@@ -173,16 +216,7 @@ def check_plan(root: Path, *, exposure_target: str | None = None) -> tuple[Resul
             result.fail(f"{label}: `Primary test:` must be T<n>, not {test or 'missing'}")
         if plan["mode"] not in {"confirmatory", "exploratory"}:
             result.fail(f"{label}: Mode must be confirmatory or exploratory")
-        for key, display in [
-            ("dependence", "Dependence"),
-            ("may_claim", "May claim"),
-            ("may_not_claim", "May not claim"),
-            ("confirmed", "CONFIRMED when"),
-            ("refuted", "REFUTED when"),
-            ("inconclusive", "INCONCLUSIVE when"),
-        ]:
-            if is_empty(plan[key]):
-                result.fail(f"{label}: `{display}:` is missing or unresolved")
+        check_commitment_fields(result, plan, label)
         if not plan["assumptions"]:
             result.fail(f"{label}: no `A<n> | assumption | K<n> | failure action` row")
         seen_a: set[str] = set()
@@ -314,8 +348,6 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
             result.unverified("no .research/runs/*.json manifests")
         return result, {}, {}
 
-    layout = parse_layout(map_path)
-    protocol = (layout.get("protocol") or ["protocol.md"])[0]
     have_git = git_available(root)
     run_index: dict[str, dict] = {}
     result_index: dict[str, dict] = {}
@@ -439,6 +471,7 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
                             result.fail(f"{rel}: {hypothesis} did not exist in the frozen analysis plan")
                         else:
                             frozen_entry = frozen_index[hypothesis]
+                            check_commitment_fields(result, frozen_entry, f"{rel}: {hypothesis} at freeze {plan_freeze}")
                             frozen_primary = frozen_entry["primary_test"]
                             frozen_generated = frozen_entry["generated_from"]
                             frozen_origin_known = frozen_entry["origin_known"]
@@ -451,10 +484,14 @@ def check_runs(root: Path, map_path: Path) -> tuple[Result, dict[str, dict], dic
                                 result.fail(f"{rel}: primary run uses {test}, but frozen primary test is {frozen_primary or 'missing'}")
                             elif analysis_role != "primary" and test not in frozen_tests:
                                 result.fail(f"{rel}: {analysis_role} test {test} was not named in {hypothesis}'s frozen analysis plan")
-                    frozen_protocol = show(root, protocol_freeze, protocol)
-                    if frozen_protocol is None:
+                    protocol = frozen_protocol_path(root, protocol_freeze, map_path)
+                    frozen_protocol = show(root, protocol_freeze, protocol) if protocol is not None else None
+                    if protocol is None:
+                        temporal_unverified += 1
+                        result.lines.append(f"{rel}: protocol path at freeze {protocol_freeze} could not be verified")
+                    elif frozen_protocol is None:
                         result.fail(f"{rel}: protocol `{protocol}` does not exist at freeze {protocol_freeze}")
-                    elif hypothesis not in frozen_protocol:
+                    elif not protocol_identifies(frozen_protocol, hypothesis):
                         result.fail(f"{rel}: {hypothesis} is not identifiable in frozen protocol `{protocol}`")
 
                     if COMMIT.fullmatch(execution_freeze):

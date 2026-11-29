@@ -82,6 +82,6 @@ After commit, revise only through a later decision with `Supersedes: D-<n>`.
 
 ## Numeric and disclosure checks
 
-Numbers in `documents` and in a locally based problem brief must exist in committed CSV/TSV/JSON aggregates at the quoted precision unless a line carries `<!-- rm:ignore: <reason> -->`. Presence is not provenance.
+The numbers check reads the current documents and locally based problem brief. Each quoted number must be present at its quoted precision in a regular CSV/TSV/JSON aggregate from the reported Git commit (the study’s HEAD when the check began), unless the line carries `<!-- rm:ignore: <reason> -->`. Staged and untracked aggregate edits count after commit. Unavailable Git evidence yields `NOT_VERIFIED` for the comparison. This checks numerical presence, not provenance.
 
 When `floor` is set, every integer cell in Markdown/CSV/TSV tables under `documents` is checked. Cells that are not counts require an explicit ignore reason on the line.

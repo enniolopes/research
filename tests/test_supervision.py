@@ -346,6 +346,63 @@ class SupervisionTests(unittest.TestCase):
         self.assertEqual(response["disposition"], "ALLOW", response)
         self.assertTrue((self.root / "aggregates/r1.txt").is_file())
 
+    def test_protocol_token_and_material_fields_before_execution(self):
+        protocol = self.root / "protocol.md"
+        plan = self.root / "analysis-plan.md"
+        original = plan.read_text()
+        valid = "We prespecified **H1**: the mean is positive.\n"
+        cases = [
+            ("A longer ID", "## H10\n", original, "hypothesis"),
+            ("Example only", "## H10\n```\n## H1\n```\n<!-- H1 -->\n", original, "hypothesis"),
+            ("Empty boundary", valid, original.replace("May not claim: causal mechanism", "May not claim: "), "May not claim"),
+            ("Empty rule", valid, original.replace("CONFIRMED when: positive", "CONFIRMED when:\t"), "CONFIRMED when"),
+            ("Valid commitment", valid, original, None),
+        ]
+        for name, protocol_text, plan_text, issue in cases:
+            with self.subTest(name=name):
+                protocol.write_text(protocol_text)
+                plan.write_text(plan_text)
+                self.freeze = commit(self.root, name)
+                request = self.request("FIT_CONFIRMATORY", "H1")
+                for action in ("propose", "run"):
+                    process = subprocess.run(
+                        [sys.executable, str(SCRIPTS / "research.py"), "supervise", action,
+                         "--root", str(self.root), "--request", "-"],
+                        input=json.dumps(request), capture_output=True, text=True)
+                    answer = json.loads(process.stdout)
+                    self.assertEqual(process.returncode, 1 if issue else 0, answer)
+                    if issue:
+                        self.assertEqual(answer["disposition"], "BLOCK", answer)
+                        self.assertTrue(any(issue in item["detail"] for item in answer["obligations"]
+                                            if item["status"] == "FAIL"), answer)
+                    self.assertEqual((self.root / "aggregates/r1.txt").exists(), action == "run" and not issue)
+
+    def test_fit_uses_the_frozen_protocol_pointer(self):
+        map_path = self.root / "RESEARCH.map"
+        map_path.write_text(map_path.read_text().replace("protocol: protocol.md", "protocol: methods.md"))
+        methods = self.root / "methods.md"
+        methods.write_text("H10 is prespecified.\n")
+        self.freeze = commit(self.root, "freeze custom protocol path")
+        for action in (supervise.propose, supervise.run):
+            response = action(self.root, self.request("FIT_CONFIRMATORY", "H1"))
+            self.assertEqual(response["disposition"], "BLOCK", response)
+            self.assertFalse((self.root / "aggregates/r1.txt").exists())
+        methods.write_text("H1 is prespecified.\n")
+        (self.root / "protocol.md").unlink()
+        self.freeze = commit(self.root, "commit H1 in the designated protocol")
+        frozen_map = map_path.read_text()
+        map_path.write_text(frozen_map.replace("protocol: methods.md", "protocol: other.md"))
+        (self.root / "other.md").write_text("Also discusses H1.\n")
+        commit(self.root, "redirect current protocol before execution")
+        denied = supervise.run(self.root, self.request("FIT_CONFIRMATORY", "H1"))
+        self.assertEqual(denied["disposition"], "BLOCK", denied)
+        self.assertFalse((self.root / "aggregates/r1.txt").exists())
+
+        map_path.write_text(frozen_map)
+        commit(self.root, "restore the frozen protocol pointer")
+        response = supervise.run(self.root, self.request("FIT_CONFIRMATORY", "H1"))
+        self.assertEqual(response["disposition"], "ALLOW", response)
+
     def test_snapshot_staleness_lock_and_history_recovery(self):
         request = self.request("FIT_CONFIRMATORY", "H1")
         (self.root / "unrelated.txt").write_text("new\n"); commit(self.root)
