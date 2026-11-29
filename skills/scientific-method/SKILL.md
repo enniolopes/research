@@ -44,7 +44,7 @@ The eight research phases below remain the lifecycle/navigation layer. Preflight
 
 ## Arguments and session UX
 
-- No arguments (including the skill name alone) — begin with the read-only `status` route below. Then follow **Guided continuation**. An explicit `status` ends with the report.
+- No arguments (including the skill name alone) — `status` → [Guided continuation](#guided-continuation). An explicit `status` ends with the read-only report.
 - `start <question>` — choose the route by the answer sought. For an interpretation of documents or accounts, follow [documentary inquiry](reference/inference-and-revision.md#start-a-documentary-inquiry). For a new quantitative study, start phase 1, establish the protocol question and first material decision, then initialize the map with one concrete next action. In any existing study, resume its current records and honor its controls before adding a question.
 - `status` — run `view status --root . --audience model` directly through the installed research-map dispatcher. For a standalone manuscript, use `--document FILE` in place of `--root .`. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same audience for explanation and impact queries. For “Can I still use this conclusion?” on a native claim, use the targeted committed-input check. [Study views](../research-map/SKILL.md#study-views)
 - `review [path]` — run phase 7 for native work; use `reference/external-review.md` for third-party or historical work without native artifacts.

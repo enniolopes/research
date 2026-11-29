@@ -26,7 +26,8 @@ class InstructionTopologyTests(unittest.TestCase):
         routes = public.split("## Arguments and session UX", 1)[1].split("## ", 1)[0]
         default = re.search(r"^- No arguments[^\n]*", routes, re.M)
         self.assertIsNotNone(default, "the public skill needs an explicit default route")
-        self.assertIn("`status`", default.group())
+        self.assertRegex(default.group(), r"— `status` → \[Guided continuation\]\(#guided-continuation\)")
+        self.assertIn("\n### Guided continuation\n", public)
         self.assertLess(default.start(), routes.index("- anything else"))
 
     def test_documented_status_runs_from_study_without_host_variables(self):
