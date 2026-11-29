@@ -37,6 +37,8 @@ Confirmatory receipts additionally require:
 
 `analysis_role` is `primary | sensitivity | specification | diagnostic`.
 
+The protocol path comes from the study map at `protocol_freeze`. The conventional location is `protocol.md` for a freeze that predates the map. Reorganizing the current layout preserves the original receipt's interpretation. A new supervised fit requires the current protocol path and bytes to agree with the supplied freeze.
+
 Operational order:
 
 1. freeze protocol and analysis plan;
