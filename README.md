@@ -4,7 +4,7 @@ Conduct an empirical study from question to manuscript in Claude Code or Codex C
 
 ## Start a study
 
-Use Git, Python 3.10+ and either Claude Code or a Codex CLI with `codex plugin marketplace add`. Work in a Git repository for **your study**, separate from this plugin's source repository. For a new study, run in a terminal:
+You can open the installed skill to discuss a question before creating any study files. To keep a study across sessions, use Git, Python 3.10+ and either Claude Code or a Codex CLI with `codex plugin marketplace add`. Work in a repository for **your study**, separate from this plugin's source repository. To prepare one in a terminal:
 
 ```sh
 mkdir my-study
@@ -21,7 +21,7 @@ codex plugin marketplace add enniolopes/research
 codex plugin add research@research
 ```
 
-Run `codex` in the study directory. Select the installed `research:scientific-method` skill from the skills menu or name it in the prompt:
+Run `codex` in the study directory. Select the installed `research:scientific-method` skill from the skills menu or enter `$research:scientific-method` by itself. You can also supply a question directly:
 
 ```text
 Use $research:scientific-method to start a study. Is travel time to school associated with absenteeism?
@@ -40,7 +40,7 @@ Open Claude Code in that directory. Add the marketplace and install Research onc
 
 Complete the install dialog; choose user scope to use Research across your study repositories. If the install requests a reload, run `/reload-plugins`. Check that `/research:scientific-method` appears when you type `/`.
 
-Start with your own question. For example:
+Enter `/research:scientific-method` by itself, or start with your own question:
 
 ```text
 /research:scientific-method start Is travel time to school associated with absenteeism?
@@ -63,11 +63,13 @@ For example, ask “How do these interviewees describe access to the library?”
 
 ## Continue or review
 
-Open the same study repository in your host. In Claude Code, use:
+Opening the skill with no arguments checks the current study. If you already gave a question, Research uses it. In an empty study with no question, it asks what you want to investigate. In an existing study it takes the next routine step within the agreed goal and asks when a scientific choice needs your judgment. Use `status` for a read-only summary.
+
+In Claude Code, use:
 
 | What you want | Command |
 |---|---|
-| Continue the work | `/research:scientific-method` |
+| Start or continue with guidance | `/research:scientific-method` |
 | See the current conclusion, blockers and next action | `/research:scientific-method status` |
 | Review a manuscript | `/research:scientific-method review documents/paper.md` |
 

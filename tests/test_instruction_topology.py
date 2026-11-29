@@ -21,6 +21,15 @@ class InstructionTopologyTests(unittest.TestCase):
                 self.assertNotRegex(status.group(), r"resume and validate|validate_all|supervise resume")
                 self.assertNotIn("before the first research action", instructions.lower())
 
+    def test_bare_invocation_enters_through_the_read_only_status_route(self):
+        public = (ROOT / "skills/scientific-method/SKILL.md").read_text()
+        routes = public.split("## Arguments and session UX", 1)[1].split("## ", 1)[0]
+        default = re.search(r"^- No arguments[^\n]*", routes, re.M)
+        self.assertIsNotNone(default, "the public skill needs an explicit default route")
+        self.assertRegex(default.group(), r"— `status` → \[Guided continuation\]\(#guided-continuation\)")
+        self.assertIn("\n### Guided continuation\n", public)
+        self.assertLess(default.start(), routes.index("- anything else"))
+
     def test_documented_status_runs_from_study_without_host_variables(self):
         skill = ROOT / "skills/research-map"
         example, = (line for line in (skill / "SKILL.md").read_text().splitlines()
