@@ -71,11 +71,11 @@ At the 2026-11-29 handoff, the Research candidate was `679bccb7a97de03a858d94939
 
 A new coordinator can continue on [PR #56](https://github.com/enniolopes/research/pull/56) using a GitHub identity with push access to this repository. The archives are assets of the [coordinator draft release](https://github.com/enniolopes/research/releases/tag/untagged-100f0d113f1159a778e0). **Keep this release in draft.** Publishing it would expose the reserved material, including the answer keys. Participant sessions must run separately from the coordinator's GitHub credentials and files.
 
-From a Research checkout, fetch the handoff into a fresh directory outside the repository. The audit archive is optional for resuming #44.
+In a new session, clone the PR branch and restore the handoff alongside the checkout. If the session already has the PR branch checked out, skip the clone command. The audit archive is optional for resuming #44.
 
 ```sh
-gh pr checkout 56 --repo enniolopes/research
 coord=$(mktemp -d)
+git clone --branch docs/m5-resume-reserved-evaluation https://github.com/enniolopes/research.git "$coord/research"
 (
   set -e
   cd "$coord"
