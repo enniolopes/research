@@ -13,8 +13,7 @@ import re
 import string
 from urllib.parse import unquote, urlsplit
 
-from epistemic import CLAIM
-from research_markdown import prose_lines
+from research_markdown import CLAIM, claim_annotations, code_span_ends, prose_lines, uses_markdown
 from validate import pointers_in, slug
 
 
@@ -94,20 +93,6 @@ def read_source(reader, path, namespace):
 
 def link_path(match):
     return re.sub(ESCAPED_PUNCTUATION, lambda escape: escape[0][1], match[1] or match[2])
-
-
-def code_span_ends(text):
-    # A code span closes at the next run of the same width within its paragraph.
-    next_run = {}
-    closing = {}
-    for run in reversed(list(re.finditer(r"`+|\n[ \t]*\n", text))):
-        if run[0].startswith("\n"):
-            next_run.clear()
-            continue
-        width = len(run[0])
-        closing[run.start()] = next_run.get(width, run.end())
-        next_run[width] = run.end()
-    return closing
 
 
 def inline_destinations(text):
@@ -200,7 +185,7 @@ def citing_passages(source, lines, start, end):
     return [p for p in prose_passages(source, lines, start, end) if POSSIBLE_LINK.search(p["text"])]
 
 
-def document_entries(source, lines):
+def document_entries(source, lines, annotations):
     """Index explicit source structure. Source prose is never a reviewer verdict."""
     blocks = []
     for index, line in enumerate(lines):
@@ -214,20 +199,20 @@ def document_entries(source, lines):
             raw_field, value = match.groups()
             field = raw_field.strip("*_ ")
             kind = field_kind(field)
-            if kind and not (kind == "claim" and CLAIM.search(line)):
+            if kind and not (kind == "claim" and index in annotations):
                 # Markdown permits the colon inside or outside the emphasized label.
                 emphasis = raw_field[:2]
                 if emphasis in {"**", "__"} and not raw_field.endswith(emphasis):
                     value = value.removeprefix(emphasis)
                 blocks.append((index, field, slug(field), value.strip() or None))
-        for annotation in CLAIM.finditer(line):
+        for column, annotation in annotations.get(index, []):
             claim, _, result, decides = annotation.groups()
-            excerpt = line[:annotation.start()].rsplit("-->", 1)[-1].strip()
+            excerpt = line[:column].rsplit("-->", 1)[-1].strip()
             if not excerpt and index and "-->" not in lines[index - 1]:
                 excerpt = lines[index - 1].strip()
-            yield source.entry("claim", f"Author — {claim.upper()}", f"{locator}:{annotation.start() + 1}",
+            yield source.entry("claim", f"Author — {claim.upper()}", f"{locator}:{column + 1}",
                                text=excerpt, aliases=[claim.upper()], basis="author annotation",
-                               reported_result=result.upper(), reported_hypothesis=decides or None)
+                               reported_result=result.upper(), reported_hypothesis=decides.upper() if decides else None)
     if blocks:
         yield from prose_passages(source, lines, 0, blocks[0][0])
     for position, (index, title, anchor, value) in enumerate(blocks):
@@ -324,8 +309,8 @@ def citation_lines(lines):
     return "".join(pieces).split("\n")
 
 
-def document_excerpts(source, lines, trace_citations):
-    excerpts = list(document_entries(source, lines))
+def document_excerpts(source, lines, annotations, trace_citations):
+    excerpts = list(document_entries(source, lines, annotations))
     plain = all(e["details"]["basis"] == "author annotation" for e in excerpts)
     if plain and trace_citations:
         # Target each citing paragraph. An edge to the file would also reach unrelated claims.
@@ -378,11 +363,18 @@ def collect(reader, document, review=None, *, trace_citations=True):
     withheld = False
     if lines is not None:
         cleared, withheld = visible_lines(reader, source, lines)
-        lines = [line if allowed else "" for line, allowed in zip(prose_lines(lines), cleared)]
+        annotations = {}
+        for index, column, match in claim_annotations(lines, source.name):
+            # Determine literal boundaries in the original, then apply policy across the whole occurrence.
+            stop = index + match[0].count("\n") + 1
+            if cleared[index:stop] == lines[index:stop]:
+                annotations.setdefault(index, []).append((column, match))
+        visible = prose_lines(lines) if uses_markdown(source.name) else lines
+        lines = [line if allowed else "" for line, allowed in zip(visible, cleared)]
     if lines is None or not any(line.strip() for line in lines):
         reader.partial("Document text is unavailable; inspect the source for locators and passages.")
     else:
-        excerpts, plain = document_excerpts(source, lines, trace_citations)
+        excerpts, plain = document_excerpts(source, lines, annotations, trace_citations)
         if plain:
             item["text"] = "\n".join(lines).strip()
         entries.extend(excerpts)
@@ -392,7 +384,7 @@ def collect(reader, document, review=None, *, trace_citations=True):
             if prepared != lines:
                 # Evidence and selectors stay bound to the original text. Only edges use
                 # the projection in which editorial and example links are inactive.
-                projected, _ = document_excerpts(source, prepared, True)
+                projected, _ = document_excerpts(source, prepared, annotations, True)
                 original = set(item["related"])
                 excerpts = [e for e in projected if e["selector"] in original]
             entries.extend(cited_resources(reader, source, excerpts))

@@ -212,6 +212,46 @@ class Store:
                     results.append(("NOT_VERIFIED", f"required criterion not adjudicated: {key}"))
         return results
 
+    def action_references(self, request, subject, examined):
+        selected = request.get("reference_set", [])
+        covered = set()
+        checks = []
+        for rid in dict.fromkeys(request.get("evidence_refs", [])):
+            record = self.records.get(rid)
+            if not record or record["schema_version"] != "review@1" or rid not in self.committed:
+                continue
+            scope = record.get("extensions", {}).get("action_criteria")
+            if not scope or not examined or any(scope.get(k) != value for k, value in subject.items()):
+                continue
+            candidates = []
+            for key in scope["criteria"]:
+                ref_id, cid = review.ref_parts(key)
+                ref = self.records.get(ref_id)
+                if not ref or ref_id not in self.committed or ref["schema_version"] != "references@1":
+                    continue
+                if not ({key, ref_id}.intersection(selected) and {key, ref_id}.intersection(record["reference_set"])):
+                    continue
+                if any(c["id"] == cid and c["verification"] == "independent_review" and
+                       c["materiality"] == "required" and request["action"] in c["applies_to"] for c in ref["criteria"]):
+                    candidates.append((key, ref_id))
+            if not candidates:
+                continue
+            try:
+                if record["verdict"] != "PASS" or self.state(rid)[0] != "CURRENT":
+                    checks.append(("NOT_VERIFIED", f"{rid}: a current positive independent review is required"))
+                    continue
+                status, detail = review.action_coverage(self.root, record, self.records, self.paths[rid], subject, examined)
+                if status != "PASS":
+                    checks.append((status, f"{rid}: {detail}"))
+                    continue
+                for key, ref_id in candidates:
+                    if ancestor(self.root, first_commit(self.root, self.paths[ref_id]), record["reviewed_commit"]):
+                        covered.add(key)
+                        checks.append(("PASS", f"{key}: independent review {rid} covers {request['action']} {request['target']}"))
+            except (OSError, ContractError) as exc:
+                checks.append(("NOT_VERIFIED", f"{rid}: action review unavailable: {exc}"))
+        return checks + self.references(selected, request["action"], covered, current=True)
+
     def scientific_result(self, value: dict, decides=None) -> list[tuple[str, str]]:
         if value["kind"] != "result":
             return []

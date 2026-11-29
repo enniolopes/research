@@ -58,22 +58,23 @@ def initialize(root: Path) -> dict:
     return value
 
 
-def fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
+def fit_checks(store: Store, request: dict) -> tuple[list[tuple[str, str]], dict[str, str]]:
     root = store.root
     checks = []
     if not request.get("execution_id"):
-        return [("NOT_VERIFIED", "prospective execution_id required for supervised FIT")]
+        return [("NOT_VERIFIED", "prospective execution_id required for supervised FIT")], {}
     found = execute.load_spec(root, request["execution_id"])
     if not found:
-        return [("NOT_VERIFIED", "execution spec not found")]
+        return [("NOT_VERIFIED", "execution spec not found")], {}
     spec_path, spec = found
     relative_spec = spec_path.relative_to(root).as_posix()
     spec = load(safe_path(root, relative_spec))
     spec_result, normalized = execute.validate_spec(spec, filename=relative_spec)
     checks.append((spec_result.status, "; ".join(spec_result.lines) or "execution spec valid"))
     if spec_result.status == "FAIL" or normalized is None:
-        return checks
+        return checks, {}
     spec = normalized
+    examined = {relative_spec: request["base_commit"]}
     checks.append(committed_unchanged(root, relative_spec))
     before = execute.changed_paths(root)
     checks.append(("FAIL" if before else "PASS", "execution worktree must be clean" if before else "execution worktree clean"))
@@ -100,6 +101,7 @@ def fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
                     continue
                 if map_path.is_file() and epistemic.protocol_path(epistemic.parse_layout(map_path)) != path:
                     checks.append(("FAIL", "current protocol path differs from its scientific freeze"))
+            examined[path] = revision
             old = frozen_bytes(root, revision, path)
             if old != safe_path(root, path).read_bytes():
                 checks.append(("FAIL", f"{path} differs from its scientific freeze"))
@@ -136,11 +138,12 @@ def fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
     for resource_path in spec.get("inputs", []) + spec.get("environment", []):
         try:
             frozen_bytes(root, request["base_commit"], resource_path)
+            examined[resource_path] = request["base_commit"]
         except ContractError as exc:
             checks.append(("FAIL", str(exc)))
     authorization, why = execute.policy_preflight(root, spec)
     checks.append(("PASS" if authorization == "ALLOW" else "FAIL", why))
-    return checks
+    return checks, examined
 
 
 def inquiry_fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
@@ -196,15 +199,30 @@ def propose(root: Path, request: dict) -> dict:
     action = request["action"]
     if action == "FIT_CONFIRMATORY":
         checks.extend(inquiry_fit_checks(store, request))
-        checks.extend(fit_checks(store, request))
+        fit, examined = fit_checks(store, request)
+        checks.extend(fit)
+        subject = {key: request.get(key) for key in ("action", "target", "execution_id", "protocol_freeze", "analysis_plan_freeze")}
+        if request["target"] != request.get("hypothesis"):
+            examined = {}
+        checks.extend(store.action_references(request, subject, examined))
     elif action == "ADMIT_RESULT":
         checked, runs, index = epistemic.check_runs(root, root / "RESEARCH.map")
         checks.append((checked.status, "; ".join(checked.lines) or checked.summary))
         plan, _, _ = epistemic.parse_plan(root)
         exposed = epistemic.check_exposure(plan, runs)
         checks.append((exposed.status, "; ".join(exposed.lines) or exposed.summary))
-        if request["target"] not in index:
+        result = index.get(request["target"])
+        if not result:
             checks.append(("NOT_VERIFIED", "target result has no valid run lineage"))
+        subject = {"action": action, "target": request["target"]}
+        examined = {}
+        if result and checked.status == "PASS" and request.get("evidence_refs"):
+            run = runs[result["run"]]
+            # Historical RUN receipts permit abbreviated commit IDs.
+            revision = git(root, "rev-parse", "--verify", run["commit"] + "^{commit}").decode().strip()
+            subject.update(run_id=result["run"], run_commit=revision)
+            examined = {result["artifact"]: revision, run["_receipt_path"]: request["base_commit"]}
+        checks.extend(store.action_references(request, subject, examined))
     else:
         record = request.get("record")
         if not record:
@@ -257,7 +275,7 @@ def run(root: Path, request: dict) -> dict:
             return failed
         changed = execute.changed_paths(root)
         declared = set(spec["outputs"])
-        checks = []
+        checks = [(item["status"], item["detail"]) for item in result["obligations"]]
         if outcome.returncode:
             checks.append(("FAIL", f"command exited {outcome.returncode}"))
         if changed is None or changed != declared:
@@ -311,12 +329,11 @@ def admit(root: Path, request: dict) -> dict:
         for b in request["bindings"]:
             if applicability(root, b, request, store.records)[0] != "PASS":
                 raise RecoveryRequired("binding changed before admission write")
+        # Dependencies can change even when HEAD and the transport bindings still match.
+        current = propose(root, request)
+        if current["disposition"] != "ALLOW":
+            raise RecoveryRequired("dependencies changed before admission write")
         if record:
-            # Recheck full current dependency closure, not just the request's
-            # optional transport bindings, immediately before publication.
-            current = propose(root, request)
-            if current["disposition"] != "ALLOW":
-                raise RecoveryRequired("decision dependencies changed before admission write")
             atomic(root / members[0]["path"], record)
         atomic(root / ".research/events" / (marker["id"] + ".json"), marker)
         result = {**result, "effect": "admitted", "consolidated": False, "event_id": marker["id"],

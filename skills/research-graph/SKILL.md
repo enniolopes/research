@@ -26,6 +26,8 @@ Material claim annotations are:
 <!-- claim:C2 result:R2 decides:H1 -->
 ```
 
+The study view, document view, graph and lineage validator read the same annotations. In Markdown manuscripts, place the comment in prose next to its claim. Fenced and indented code blocks and matched inline code spans can illustrate the syntax without creating an evidence link. Text and TeX manuscripts retain their plain annotation syntax.
+
 Legacy annotations containing `inference:I<n>` are accepted but the inference token is ignored; it never carried an independent artifact. Scientific adequacy of the bridge from result/design/checks to wording remains reviewer judgement.
 
 Run these queries from the study directory. Set `RESEARCH_GRAPH_DIR` to the absolute parent directory of this installed `SKILL.md` as located by the host. In Claude Code you can use `RESEARCH_GRAPH_DIR="${CLAUDE_SKILL_DIR}"` while this skill is active.
