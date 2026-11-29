@@ -63,6 +63,23 @@ For the reserved comparison, set `cohort` to `reserved` and supply the JSON arra
 
 The report gives paired differences and discordant counts for C−B and B−A, the 95% Newcombe paired score interval and the median of within-case differences in minutes. A `not_eligible` result lists the gaps blocking a decision. Intervals computed on selected development cases are descriptive. Population inference requires an appropriate case sample. The calculation assumes that the assessors, cases, timing measurements and blinding satisfy the protocol. The score file alone cannot attest to those conditions. [Paired interval method and numerical examples](https://ocbe-uio.github.io/contingencytables/reference/Newcombe_square_and_add_CI_paired_2x2.html)
 
+## Resume the reserved evaluation in a new session
+
+[Milestone #30](https://github.com/enniolopes/research/issues/30) tracks the evaluation as a whole. Case selection [#42](https://github.com/enniolopes/research/issues/42) and rubric calibration [#43](https://github.com/enniolopes/research/issues/43) are complete. Resume the A/B/C comparison in [#44](https://github.com/enniolopes/research/issues/44) and track adoption, human benefit and transfer between hosts in [#45](https://github.com/enniolopes/research/issues/45).
+
+At the 2026-11-29 handoff, the Research candidate was `679bccb7a97de03a858d94939244975f97e66607`. Two AI reviewers in separate sessions produced 96 assessments for 48 studies. Adjudication fixed all 48 keys and recorded material differences on 11 studies. Each study has two document phases for each of three conditions. No reserved responses or human maintenance times had been collected. Use the [freeze record](https://github.com/enniolopes/research/issues/44#issuecomment-7262086534) and subsequent issue updates to check for progress since this handoff.
+
+The coordinator supplies the following privately held files. Verify the SHA-256 of each archive before unpacking it.
+
+| File | When to use it | SHA-256 |
+|---|---|---|
+| `research-44-retomada-codex-cloud.zip` | Start a coordination session. Contains the frozen interfaces, keys, allocation, prompts and a development case for the host check. | `6eb0a7b39e13f1c629d0972ac1242af838cc059b368b0d2d9112b81f5cbeae21` |
+| `research-44-coordenacao.zip` | Audit an excerpt against the original documents and supplements. | `c9e3ae67f53085b1c4338b19eaae0f52bef01a5815df7dddd60b6e8c83727312` |
+
+1. Open `COMECE-AQUI.md` in the handoff archive. Run `sha256sum -c SHA256SUMS` there. Unpack its coordination archive separately and follow `ENSAIO.md` to reproduce the interfaces and allocation. Keep keys, future phases and the allocation outside participant workspaces.
+2. Exercise the **actual participant host** with a development case. Record the served model version and settings, enforce the agreed tool, token and wall-time limits, and verify that the session receives phase two only after its first answer is recorded. The previous GPT CLI returned HTTP 401 despite a local login. Three conversation subagents completed a two-phase development case, but shared a filesystem and provided no attestation of the served build or cumulative token limit. [Host test](https://github.com/enniolopes/research/issues/44#issuecomment-7263447946)
+3. Once the host passes, freeze its settings and use the assigned order to run the 144 fresh sessions. Release only the assigned study, condition and phase to each participant. Keep the blinded judgments and observed human maintenance times in the evaluation project. If the host check fails, record the blocker in #44 and preserve the reserved cases for collection.
+
 ## Human use
 
 Evaluate researcher benefit in a separate comparison. Have researchers make and justify revision decisions on reserved cases, counterbalancing condition and order so each person sees a study only once. Score their decisions with the frozen rubric and record active minutes, requests for clarification and record-maintenance effort. Report these outcomes separately from agent performance and from expert ratings of agent answers.
