@@ -14,7 +14,7 @@ import epistemic
 import validate
 from git_integrity import offline_tree_git
 from research_markdown import claim_annotations, prose_lines
-from view_document import FIELD
+from view_document import FIELD, review_binding
 
 
 def local_path(root, name):
@@ -612,6 +612,36 @@ def receipt_entries(reader, root, controlled, withheld_results=None):
                 yield item
 
 
+def review_reports(reader, root, document_versions):
+    """Index the report artifact without publishing its verdict or copied study text."""
+    try:
+        paths = reader.watch_dir(root / ".research/reviews", "REVIEW-*.md")
+    except OSError:
+        reader.partial("The native review directory could not be inspected.")
+        return
+    for path in paths:
+        if not re.fullmatch(r"REVIEW-[1-9]\d*\.md", path.name):
+            continue
+        report = source(reader, root, path.relative_to(root))
+        if not report:
+            continue
+        _, digest = review_binding(report.lines)
+        matches = document_versions.get(digest, [])
+        details = {"basis": "Phase 7 report file"}
+        if matches:
+            details["binding"] = "matched"
+            text = "Reported manuscript bytes match: " + ", ".join(matches) + "."
+        elif digest:
+            details["binding"] = "no visible match"
+            text = "No visible current manuscript has the declared bytes."
+        else:
+            details["binding"] = "unbound"
+            text = "Inspect the report for the reviewed version and scope."
+        if digest and (matches or not getattr(reader, "model_policy_observed", False)):
+            details["reviewed_document_sha256"] = digest
+        yield report.entry("review_report", path.name, "file", text, [report.name], **details)
+
+
 def collect(reader, root):
     root = Path(root).absolute()
     doc = source(reader, root, "RESEARCH.map")
@@ -645,7 +675,9 @@ def collect(reader, root):
         if result["kind"] == "result":
             by_result[result["label"]].append(result)
     entries.extend(results)
+    document_versions = defaultdict(list)
     for manuscript in native_files(reader, root, layout.get("documents", [])):
+        document_versions[manuscript.version].append(manuscript.name)
         for claim in claim_entries(manuscript):
             matches = by_result[claim["details"]["result"]]
             if controlled and (len(matches) != 1 or None in withheld_results
@@ -658,4 +690,5 @@ def collect(reader, root):
             else:
                 claim["details"]["support_status"] = "ambiguous" if matches else "receipt unavailable"
             entries.append(claim)
+    entries.extend(review_reports(reader, root, document_versions))
     return visible_entries(reader, root, entries, controlled)
