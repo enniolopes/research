@@ -65,6 +65,12 @@ For a documentary inquiry, `view status --root .` resumes `RESEARCH-STUDY.md` wh
 
 For a standalone manuscript, use `view status --document FILE --audience model` or `view explain SELECTOR --document FILE --audience model`. The dispatcher reads UTF-8 text directly. An optional `--review REPORT` supplies a separate text review whose first nonblank line is `Document-SHA256: <64 hex digits>` for the exact manuscript bytes. Distinguish what the author reported, what the reviewer reconstructed and what a recorded execution reproduced. A missing judgment is a gap. When the user requests an assessment, follow the appropriate study or [external review procedure](../scientific-method/reference/external-review.md). For a PDF review, inspect authorized pages and cite their locations.
 
+### Find the same claim in another clone
+
+1. Use clean clones of the same study, with the files used by the view at their committed versions and no untracked or ignored files affecting the study. Give the recipient the full study commit SHA, the visible claim entry's repository-relative `source` and its exact `locator`, including any column (for example, `L2:196`). Share these fields only with an authorized audience. If the model view withholds the revision, an authorized human can compare the commits locally.
+2. In the receiving clone, check that `git rev-parse HEAD` equals the supplied SHA. A location at a different revision can identify a different claim. At the matching revision, run `python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view status --root . --audience model --format json` with the same study input and audience as the sender.
+3. Find the entry in `entries` matching both `source` and `locator`. For exactly one match, pass **its local selector** to `view explain SELECTOR --root . --audience model`. Selectors can change between clones and two claims can share `C1`. Report multiple matches as ambiguous. If the view omits or withholds the entry, report that limit and keep the same access boundary.
+
 ## `update`
 
 Update only on observable events: gate state/evidence changed, hypothesis terminal state changed, registration changed, a material number was corrected, or a commit is about to record those changes. Keep `Gates`, `Hypotheses`, `Question` state and `Last session` synchronized with their authoritative artifacts; never copy result prose into the map. Run `validate` after the update.
