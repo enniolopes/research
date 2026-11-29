@@ -78,7 +78,7 @@ def fit_checks(store: Store, request: dict) -> list[tuple[str, str]]:
     before = execute.changed_paths(root)
     checks.append(("FAIL" if before else "PASS", "execution worktree must be clean" if before else "execution worktree clean"))
     h = request.get("hypothesis")
-    plan_result, plans, frozen = epistemic.check_plan(root)
+    plan_result, plans, frozen = epistemic.check_plan(root, exposure_target=h)
     checks.append((plan_result.status, "; ".join(plan_result.lines) or plan_result.summary))
     entry = plans.get(h)
     if not entry or entry["mode"] != "confirmatory" or frozen.lower() not in ("frozen", "yes", "true"):

@@ -14,6 +14,7 @@ import string
 from urllib.parse import unquote, urlsplit
 
 from epistemic import CLAIM
+from research_markdown import prose_lines
 from validate import pointers_in, slug
 
 
@@ -89,20 +90,6 @@ def read_source(reader, path, namespace):
         pass
     reader.partial(f"The supplied {namespace} is unavailable for this read.")
     return None
-
-
-def prose_lines(lines):
-    """Mask fenced examples without moving original source line numbers."""
-    fence = ""
-    for line in lines:
-        if marker := re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line):
-            if not fence:
-                fence = marker[1]
-            elif marker[1].startswith(fence) and not marker[2].strip():
-                fence = ""
-            yield ""
-            continue
-        yield "" if fence else line
 
 
 def link_path(match):
