@@ -37,7 +37,8 @@ class ManuscriptAnnotations(unittest.TestCase):
             "Syntax: `<!-- claim:C90 result:R90 -->`.\n\n"
             "    <!-- claim:C91 result:R1 -->\n\n"
             "Observed effect. <!-- claim:c1 inference:i2\nresult:r1 decides:h1 -->\n\n"
-            "> ~~~markdown\n>\n> Example. <!-- claim:C92 result:R1 -->\n> ~~~\n",
+            "> ~~~markdown\n>\n> Example. <!-- claim:C92 result:R1 -->\n> ~~~\n\n"
+            "- ~~~markdown\n  Example. <!-- claim:C93 result:R1 -->\n  ~~~\n",
             encoding="utf-8")
         cli = fixtures.ROOT / "skills/research-map/scripts/research.py"
         graph = fixtures.ROOT / "skills/research-graph/scripts/graph.py"
@@ -56,7 +57,7 @@ class ManuscriptAnnotations(unittest.TestCase):
                 self.assertEqual(report["status"], "complete", report.get("issues"))
                 entry = report["entries"][0]
                 self.assertEqual((entry["locator"], entry["text"]), ("L9:18", "Observed effect."))
-                for example in ("C90", "C91", "C92"):
+                for example in ("C90", "C91", "C92", "C93"):
                     self.assertEqual(explain(example, options)["status"], "not_found")
         with self.subTest(surface="impact"):
             result = run(cli, "view", "impact", "R1", "--root", ".", "--format", "json")
@@ -71,5 +72,5 @@ class ManuscriptAnnotations(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("C1 <--supports-- R1\n", result.stdout)
             self.assertNotIn("R99", result.stdout)
-            for example in ("C90", "C91", "C92"):
+            for example in ("C90", "C91", "C92", "C93"):
                 self.assertIn("unknown node", run(graph, "why", example).stdout)

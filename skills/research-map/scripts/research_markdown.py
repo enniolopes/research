@@ -11,14 +11,22 @@ CLAIM = re.compile(r"<!--\s*claim:(C\d+)\s+(?:inference:(I\d+)\s+)?result:(R\d+)
 def prose_lines(lines, *, hide_comments=False):
     """Mask fenced examples, and optionally hide HTML comments in plan prose."""
     fence = ""
-    fence_depth = 0
+    fence_depth = fence_indent = 0
     in_comment = False
     for line in lines:
         quote = re.match(r"^(?: {0,3}>[ \t]?)*", line)[0]
         depth = quote.count(">")
-        if fence and depth < fence_depth:
+        body = line[len(quote):]
+        if fence and (depth < fence_depth or (body.strip() and not body.startswith(" " * fence_indent))):
             fence = ""
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line[len(quote):])
+        if fence:
+            body = body[fence_indent:]
+        else:
+            # A fence may be the first block of a list item.
+            item = re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {1,4}(?=[`~])", body)
+            fence_indent = item.end() if item else 0
+            body = body[fence_indent:]
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", body)
         if marker and not in_comment:
             if fence and depth == fence_depth and marker[1].startswith(fence) and not marker[2].strip():
                 fence = ""
