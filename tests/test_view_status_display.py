@@ -51,7 +51,7 @@ class StatusDisplayTests(unittest.TestCase):
             args = ("--audience", "model", "--document", paper, "--review", review)
             first_screen = self.status(*args).split("Evaluated at")[0]
             self.assertIn("| Query coverage | complete |", first_screen)
-            self.assertIn("| Indexed review records | document binding: matched |", first_screen)
+            self.assertIn("| Attached or supervised reviews | document binding: matched |", first_screen)
             self.assertIn("[Source passages](#source-passages)", first_screen)
             paper.write_text(paper.read_text() + "\n## Conclusion\nOne reader reported a delay."
                              "\n## Uncertainty\nThe attribution is unresolved."
@@ -60,7 +60,7 @@ class StatusDisplayTests(unittest.TestCase):
             screen = partial.split("Evaluated at")[0]
             self.assertIn("| Query coverage | partial", screen)
             self.assertIn("[Pending](#pending)", screen)
-            self.assertIn("| Indexed review records | None indexed in this view |", screen)
+            self.assertIn("| Attached or supervised reviews | None indexed in this view |", screen)
             self.assertIn("| Recorded claims | One reader reported a delay. |", screen)
             self.assertIn("| Recorded uncertainty | The attribution is unresolved. |", screen)
             self.assertIn("| Next action | Compare both accounts. |", screen)
@@ -114,15 +114,69 @@ class StatusDisplayTests(unittest.TestCase):
         self.assertEqual([e["details"].get("result") for e in claims], ["R1", "R2"])
         self.assertTrue(all(e["details"]["support_status"] == "receipt unavailable" for e in claims))
 
-    def test_native_status_discloses_the_scope_of_its_review_index(self):
+    def test_native_report_indexes_visible_versions_after_analysis(self):
         case = native_cases.NativeStudyTests()
         case.setUp()
         self.addCleanup(case.doCleanups)
         args = ("--root", case.root, "--audience", "model")
-        before = self.status(*args).split("Evaluated at")[0]
-        case.write(".research/reviews/REVIEW-1.md", "# Separate review\nPRIVATE REVIEW OBSERVATION")
-        after = self.status(*args)
-        self.assertEqual(before, after.split("Evaluated at")[0])
-        self.assertIn("| Indexed review records |", before)
-        self.assertIn("Standalone Phase 7 Markdown reports are outside this index.", before)
-        self.assertNotIn("PRIVATE REVIEW OBSERVATION", after)
+        path = ".research/reviews/REVIEW-1.md"
+        digest = hashlib.sha256((case.root / "paper/a.md").read_bytes()).hexdigest()
+        case.write(path, f"Document-SHA256: {digest}\n\nVERDICT: PASS\nPRIVATE REVIEW OBSERVATION")
+
+        def report_entries():
+            status = json.loads(self.status(*args, "--format", "json"))
+            return [entry for entry in status["entries"] if entry["kind"] == "review_report"]
+
+        self.assertEqual(report_entries(), [])
+        case.completed()
+        report, = report_entries()
+        self.assertEqual(report["source"], path)
+        self.assertEqual(report["version"], hashlib.sha256((case.root / path).read_bytes()).hexdigest())
+        self.assertEqual(report["details"]["binding"], "matched")
+        self.assertIn("paper/a.md", report["text"])
+        self.assertNotIn("PRIVATE REVIEW OBSERVATION", self.status(*args))
+        self.assertNotIn("VERDICT", str(report))
+        self.assertIn("matched", self.status(*args).split("Evaluated at")[0])
+
+        case.write("paper/copy.md", (case.root / "paper/a.md").read_text())
+        duplicate, = report_entries()
+        self.assertIn("paper/a.md", duplicate["text"])
+        self.assertIn("paper/copy.md", duplicate["text"])
+        self.assertNotIn("CURRENT", str(duplicate))
+        (case.root / "paper/copy.md").unlink()
+        case.write("paper/a.md", "Reworded claim.")
+        stale, = report_entries()
+        self.assertEqual(stale["details"]["binding"], "no visible match")
+        self.assertEqual(stale["version"], report["version"])
+        case.write(path, "Older narrative report. VERDICT: PASS")
+        legacy, = report_entries()
+        self.assertEqual(legacy["details"]["binding"], "unbound")
+        self.assertNotEqual(legacy["version"], report["version"])
+
+        case.write(".research/policy.json", json.dumps({
+            "version": 1, "resources": [{"match": name, "class": "public"} for name in
+                                        ["RESEARCH.map", "study/protocol.md", "paper/**"]],
+            "rules": {"public": {"model_egress": True, "network_egress": False}}}))
+        restricted = self.status(*args, "--format", "json")
+        self.assertNotIn(path, restricted)
+        self.assertNotIn(legacy["version"], restricted)
+        self.assertNotIn("VERDICT", restricted)
+        self.assertIn(path, self.status("--root", case.root, "--audience", "local"))
+
+    def test_public_report_does_not_disclose_the_digest_of_a_restricted_manuscript(self):
+        case = native_cases.NativeStudyTests()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        case.completed()
+        path = ".research/reviews/REVIEW-2.md"
+        private = hashlib.sha256((case.root / "paper/b.md").read_bytes()).hexdigest()
+        case.write(path, f"Document-SHA256: {private}\nCONFIDENTIAL CLAIM FROM B.")
+        case.write(".research/policy.json", json.dumps({
+            "version": 1, "resources": [{"match": name, "class": "public"} for name in
+                                        ["RESEARCH.map", "study/protocol.md", "paper/a.md", path]],
+            "rules": {"public": {"model_egress": True, "network_egress": False}}}))
+        status = self.status("--root", case.root, "--audience", "model", "--format", "json")
+        report, = [e for e in json.loads(status)["entries"] if e["kind"] == "review_report"]
+        self.assertEqual(report["details"]["binding"], "no visible match")
+        for withheld in (private, "paper/b.md", "CONFIDENTIAL CLAIM"):
+            self.assertNotIn(withheld, status)

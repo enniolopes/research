@@ -48,7 +48,7 @@ def summary(entry):
     if text:
         result["text"] = preview(text)
     fields = ("basis", "binding", "state", "recorded_state", "disposition", "review", "verdict",
-              "judgment", "support_status", "limits", "revision_conditions", "refutation", "missing_labels")
+              "judgment", "reviewed_document_sha256", "support_status", "limits", "revision_conditions", "refutation", "missing_labels")
     details = entry.get("details", {})
     if retained := {key: details[key] for key in fields if details.get(key)}:
         if entry["kind"] == "claim" and details.get("result"):
@@ -65,7 +65,7 @@ def overview(entries, has_inquiries=False):
         ("Question", {"question"}, "No question indexed here."),
         ("Design and hypotheses", {"method", "hypothesis"}, "No design or hypothesis indexed here."),
         ("Claims and decisions", {"claim", "decision"}, "No claim or decision indexed here."),
-        ("Assessment and uncertainty", {"uncertainty", "finding", "review"}, "No assessment or uncertainty indexed here."),
+        ("Assessment and uncertainty", {"uncertainty", "finding", "review", "review_report"}, "No assessment or uncertainty indexed here."),
         ("Next action", {"next_action"}, "No next action indexed here."),
     ]
     result = []
@@ -409,10 +409,10 @@ def status_indicators(report):
             reviews.append(f"document binding: {details['binding']}")
         else:
             reviews.append(f"{entry['label']} — record applicability: {details['state']}")
-    review_status = table_items(reviews) or "None indexed in this view"
-    if report["snapshot"]["input"] == "study":
-        review_status += " · Standalone Phase 7 Markdown reports are outside this index."
-    rows.append(("Indexed review records", review_status))
+    rows.append(("Attached or supervised reviews", table_items(reviews) or "None indexed in this view"))
+    if by_kind["review_report"]:
+        reports = [f"{e['label']} — manuscript bytes: {e['details']['binding']}" for e in by_kind["review_report"]]
+        rows.append(("Phase 7 report files", table_items(reports)))
     if inquiries:
         steps = []
         for inquiry in inquiries:

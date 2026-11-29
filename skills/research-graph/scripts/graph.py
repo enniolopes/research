@@ -4,22 +4,21 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import re
+import subprocess
 import sys
 from collections import deque
 from pathlib import Path
 
-# The graph is also used as a standalone script or imported directly by path.
-_markdown_path = Path(__file__).resolve().parents[2] / "research-map/scripts/research_markdown.py"
-_spec = importlib.util.spec_from_file_location("research_markdown", _markdown_path)
-assert _spec and _spec.loader
-_markdown = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_markdown)
-
-H_HEADING = re.compile(r"^##\s+(H\d+)\s*$", re.M)
-ASSUMPTION_ROW = re.compile(r"^\|\s*(A\d+)\s*\|.*?\|\s*(K\d+)\s*\|\s*([^|]+?)\s*\|\s*$", re.M)
+# Reuse the installed map runtime from both the standalone CLI and imports by path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "research-map/scripts"))
+try:
+    import epistemic
+    from git_integrity import offline_tree_git
+    from research_markdown import claim_annotations
+finally:
+    sys.path.pop(0)
 
 
 def add_node(nodes: dict[str, dict], node_id: str, kind: str, **meta) -> None:
@@ -47,42 +46,16 @@ def repo_path(root: Path, raw: str) -> Path | None:
 
 
 def layout_from_map(path: Path) -> dict[str, list[str]]:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    match = re.search(r"(?ms)^## Layout\s*$\n(.*?)(?=^## |\Z)", text)
-    out: dict[str, list[str]] = {}
-    if not match:
-        return out
-    for line in match.group(1).splitlines():
-        m = re.match(r"^\s*[-*]\s*([a-z]+)\s*:\s*(.+)$", line)
-        if m:
-            out[m.group(1)] = [p.strip().strip("`") for p in m.group(2).split(",") if p.strip()]
-    return out
+    return epistemic.parse_layout(path)
 
-
-def block_sections(text: str) -> list[tuple[str, str]]:
-    matches = list(H_HEADING.finditer(text))
-    blocks: list[tuple[str, str]] = []
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        blocks.append((match.group(1).upper(), text[match.end():end]))
-    return blocks
-
-
-def field(body: str, name: str) -> str:
-    m = re.search(r"^\s*" + re.escape(name) + r"\s*:\s*(.*?)\s*$", body, re.I | re.M)
-    return m.group(1).strip() if m else ""
 
 
 def parse_plan(root: Path, nodes: dict[str, dict], edges: set[tuple[str, str, str]]) -> None:
-    path = root / "analysis-plan.md"
-    if not path.is_file():
-        return
-    text = path.read_text(encoding="utf-8", errors="replace")
-    for hypothesis, body in block_sections(text):
-        estimand = field(body, "Estimand").upper()
-        test = field(body, "Primary test").upper()
-        mode = field(body, "Mode").lower()
-        generated = field(body, "Generated from")
+    plans, _, _ = epistemic.parse_plan(root)
+    for hypothesis, entry in plans.items():
+        estimand = entry["estimand"]
+        test = entry["primary_test"]
+        mode = entry["mode"]
         add_node(nodes, hypothesis, "H", artifact="analysis-plan.md", mode=mode)
         if re.fullmatch(r"E\d+", estimand):
             add_node(nodes, estimand, "E", artifact="analysis-plan.md")
@@ -91,18 +64,11 @@ def parse_plan(root: Path, nodes: dict[str, dict], edges: set[tuple[str, str, st
             add_edge(edges, test, "tests", hypothesis)
             if estimand:
                 add_edge(edges, test, "estimates", estimand)
-        generated_ids = []
-        if generated and generated.lower() not in {"none", "n/a", "-", "—"}:
-            generated_ids = [x.upper() for x in re.findall(r"DATA\d+", generated, re.I)]
-            for data_id in generated_ids:
-                add_node(nodes, data_id, "DATA")
-                add_edge(edges, hypothesis, "generated_from", data_id)
-        assumptions = []
-        for assumption, check, action in ASSUMPTION_ROW.findall(body):
-            assumption = assumption.upper()
-            check = check.upper()
-            action = action.strip()
-            assumptions.append((assumption, check, action))
+        for data_id in entry["generated_from"]:
+            add_node(nodes, data_id, "DATA")
+            add_edge(edges, hypothesis, "generated_from", data_id)
+        for row in entry["assumptions"]:
+            assumption, check, action = row["id"], row["check"], row["failure"]
             add_node(nodes, assumption, "A", artifact="analysis-plan.md")
             add_node(nodes, check, "K", artifact="analysis-plan.md")
             if test:
@@ -131,7 +97,9 @@ def parse_runs(root: Path, nodes: dict[str, dict], edges: set[tuple[str, str, st
         hypothesis = str(data.get("hypothesis", "")).upper()
         estimand = str(data.get("estimand", "")).upper()
         test = str(data.get("test", "")).upper()
-        add_node(nodes, run_id, "RUN", artifact=str(path.relative_to(root)), mode=data.get("mode"), commit=data.get("commit"))
+        add_node(nodes, run_id, "RUN", artifact=str(path.relative_to(root)), mode=data.get("mode"), commit=data.get("commit"),
+                 analysis_plan_freeze=data.get("analysis_plan_freeze"), execution_freeze=data.get("execution_freeze"),
+                 hypothesis=hypothesis, test=test)
         if test:
             add_node(nodes, test, "T")
             add_edge(edges, test, "executed_as", run_id)
@@ -182,7 +150,7 @@ def document_files(root: Path, layout: dict[str, list[str]]) -> list[Path]:
 def parse_claims(root: Path, layout: dict[str, list[str]], nodes: dict[str, dict], edges: set[tuple[str, str, str]]) -> None:
     for path in document_files(root, layout):
         text = path.read_text(encoding="utf-8", errors="replace")
-        for _, _, match in _markdown.claim_annotations(text.splitlines(), path):
+        for _, _, match in claim_annotations(text.splitlines(), path):
             claim, _legacy_inference, result, decides = [x.upper() if x else "" for x in match.groups()]
             rel = str(path.relative_to(root))
             add_node(nodes, claim, "C", artifact=rel, decides=decides or None)
@@ -190,13 +158,14 @@ def parse_claims(root: Path, layout: dict[str, list[str]], nodes: dict[str, dict
             add_edge(edges, result, "supports", claim)
 
 
-def build(map_path: Path) -> dict:
+def build(map_path: Path, *, include_current_plan: bool = True) -> dict:
     map_path = map_path.resolve()
     root = map_path.parent
     layout = layout_from_map(map_path)
     nodes: dict[str, dict] = {}
     edges: set[tuple[str, str, str]] = set()
-    parse_plan(root, nodes, edges)
+    if include_current_plan:
+        parse_plan(root, nodes, edges)
     parse_runs(root, nodes, edges)
     parse_claims(root, layout, nodes, edges)
     return {
@@ -251,10 +220,12 @@ def dependency_graph(graph: dict) -> dict:
     return {**graph, "edges": edges}
 
 
-def walk(graph: dict, start: str, reverse: bool, relations: set[str] | None = None, max_depth: int | None = None) -> list[str]:
+def walk(graph: dict, start: str, reverse: bool, relations: set[str] | None = None, max_depth: int | None = None,
+         *, visited: set[str] | None = None) -> list[str]:
     adj = adjacency(graph, reverse=reverse, relations=relations)
     lines: list[str] = []
-    seen = {start}
+    seen = visited if visited is not None else set()
+    seen.add(start)
     queue = deque([(start, 0)])
     while queue:
         node, depth = queue.popleft()
@@ -266,6 +237,46 @@ def walk(graph: dict, start: str, reverse: bool, relations: set[str] | None = No
             if other not in seen:
                 seen.add(other)
                 queue.append((other, depth + 1))
+    return lines
+
+
+def frozen_assumptions(root: Path, run: dict) -> list[str]:
+    run_id = run["id"]
+    freeze, commit = run.get("analysis_plan_freeze"), run.get("commit")
+    revisions = [freeze, commit]
+    if run.get("execution_freeze"):
+        revisions.insert(1, run["execution_freeze"])
+    if not all(isinstance(ref, str) and epistemic.COMMIT.fullmatch(ref) for ref in revisions):
+        return [f"{run_id}: frozen plan NOT_VERIFIED (missing or invalid revision in receipt)"]
+    source = f"analysis-plan.md@{freeze}"
+    try:
+        if Path(offline_tree_git(root, "rev-parse", "--show-toplevel").decode().strip()).resolve() != root:
+            raise ValueError("study is not the Git root")
+        commits = offline_tree_git(root, "rev-parse", *(ref + "^{commit}" for ref in revisions)).decode().splitlines()
+        if commits[-2] == commits[-1]:
+            raise ValueError("the freeze must precede the output commit")
+        for older, newer in zip(commits, commits[1:]):
+            offline_tree_git(root, "merge-base", "--is-ancestor", older, newer)
+        tree = offline_tree_git(root, "ls-tree", "-z", freeze, "--", "analysis-plan.md")
+        if not tree.startswith((b"100644 blob ", b"100755 blob ")):
+            raise ValueError("frozen plan is not a regular file")
+        text = offline_tree_git(root, "cat-file", "blob", f"{freeze}:analysis-plan.md").decode()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return [f"{run_id}: frozen plan NOT_VERIFIED ({source} unavailable or outside run history)"]
+    hypothesis = run.get("hypothesis")
+    blocks = [body for hid, body in epistemic.h_blocks(text) if hid == hypothesis]
+    if len(blocks) != 1:
+        return [f"{run_id}: frozen plan NOT_VERIFIED ({hypothesis} missing or ambiguous in {source})"]
+    entry = epistemic.plan_entry(blocks[0])
+    if run.get("test") not in entry["tests"]:
+        return [f"{run_id}: frozen plan NOT_VERIFIED ({run.get('test')} not identified in {hypothesis} at {source})"]
+    lines = [f"{run_id}: {hypothesis} in the declared frozen plan {source}"]
+    for row in entry["assumptions"]:
+        lines.append(f"  {row['id']}: {row['text']} | {row['check']} | {row['failure']}")
+    if not entry["assumptions"]:
+        lines.append("  No assumption rows recorded for this hypothesis.")
+    for data_id in entry["generated_from"]:
+        lines.append(f"  {hypothesis} generated from {data_id} in the frozen plan")
     return lines
 
 
@@ -282,7 +293,11 @@ def main(argv: list[str] | None = None) -> int:
     if not map_path.is_file():
         print(f"research-graph: {map_path} not found")
         return 1
-    graph = build(map_path)
+    node = (args.node or "").upper()
+    # An executed test ID can be reused in a newer plan. Historic traces get plan
+    # evidence only from the receipts they reach, never from the working tree.
+    historic = args.command in {"trace", "why"} and re.fullmatch(r"(?:C|R|RUN-)\d+", node)
+    graph = build(map_path, include_current_plan=not historic)
 
     if args.command == "build":
         print(f"research-graph: {len(graph['nodes'])} nodes, {len(graph['edges'])} edges (derived in memory; no cache written)")
@@ -290,18 +305,25 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.node:
         parser.error(f"{args.command} requires NODE")
-    node = args.node.upper()
-    known = {n["id"] for n in graph.get("nodes", [])}
-    if node not in known:
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    if node not in nodes:
         print(f"research-graph: unknown node {node}")
         return 1
 
     if args.command in {"trace", "why"}:
-        lines = walk(dependency_graph(graph), node, reverse=True)
+        if historic:
+            visited = set()
+            lines = walk(dependency_graph(graph), node, reverse=True, visited=visited)
+            for rid in sorted(visited):
+                if nodes[rid]["kind"] == "RUN":
+                    lines.extend(frozen_assumptions(map_path.resolve().parent, nodes[rid]))
+        else:
+            print("Current plan and recorded prerequisites (working tree)")
+            lines = walk(dependency_graph(graph), node, reverse=True)
     elif args.command == "changed":
         lines = walk(dependency_graph(graph), node, reverse=False)
         print("Potential consequences only; inspect each dependency and surviving support. "
-              "Current recorded relations may omit dependencies; verify historical run plans separately.")
+              "Current plan relations can differ from the plan recorded for a historical run.")
     print("\n".join(lines) if lines else f"{node}: no matching relations")
     return 0
 
