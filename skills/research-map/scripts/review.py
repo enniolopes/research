@@ -106,3 +106,22 @@ def evaluate(root, record: dict, records: dict, committed: set[str], path=None, 
     if require_adequacy and record["verdict"] != "PASS":
         results.append((record["verdict"], "review verdict is not PASS"))
     return results
+
+
+
+def action_coverage(root, record, records, manifest_path, subject, examined):
+    """Compare the action's resources to those explicitly inspected by this reviewer."""
+    snapshot = record["reviewed_commit"]
+    # The reviewer can inspect the action before its later request includes the review.
+    revisions = [subject[k] for k in ("protocol_freeze", "analysis_plan_freeze", "run_commit") if k in subject]
+    if not ancestor(root, snapshot, first_commit(root, manifest_path)) or any(
+            not ancestor(root, revision, snapshot) for revision in revisions):
+        return "NOT_VERIFIED", "review snapshot does not cover the action versions"
+    documents = [resolve(item, record, records) for item in record["coverage"]["documents"]]
+    inspected = {(doc["path"], doc["sha256"]) for doc in documents if doc.get("path")
+                 and ancestor(root, doc["revision"], snapshot)}
+    missing = [path for path, revision in examined.items()
+               if (path, fingerprint(frozen_bytes(root, revision, path))) not in inspected]
+    if missing:
+        return "NOT_VERIFIED", f"review lacks action bytes for {', '.join(missing)}"
+    return "PASS", "review covers the action versions and bytes"

@@ -168,6 +168,16 @@ SCHEMAS = {
                      "evidence_refs": array(S)}),
 }
 RULES_SHA256 = digest({"version": CORE_VERSION, "rules": CORE_RULES, "schemas": SCHEMAS})
+# Optional scope of a positive independent review for scientific actions.
+# The original v1 records and their supervision fingerprint remain readable.
+QUALIFIED_CRITERIA = array(string(r"^REF-[1-9][0-9]*#[\s\S]+$"), 1)
+ACTION_CRITERIA = {"oneOf": [
+    obj({"action": string(enum=["FIT_CONFIRMATORY"]), "target": string(r"^H[0-9]+$"),
+         "criteria": QUALIFIED_CRITERIA, "execution_id": string(r"^EXEC-[1-9][0-9]*$"),
+         "protocol_freeze": COMMIT, "analysis_plan_freeze": COMMIT}),
+    obj({"action": string(enum=["ADMIT_RESULT"]), "target": string(r"^R[0-9]+$"),
+         "criteria": QUALIFIED_CRITERIA, "run_id": string(r"^RUN-[0-9]+$"), "run_commit": COMMIT}),
+]}
 QUESTION_ID = string(r"^Q[1-9][0-9]*$")
 INQUIRY_ID = string(r"^INQ-[1-9][0-9]*$")
 DECISION_ID = string(r"^DEC-[1-9][0-9]*$")
@@ -276,6 +286,8 @@ def validate(data: dict) -> None:
     for route in data.get("basis", {}).get("routes", []):
         for binding in route.get("all_of", []):
             binding_errors(binding, errors)
+    if version == "review@1" and "action_criteria" in data.get("extensions", {}):
+        check(data["extensions"]["action_criteria"], ACTION_CRITERIA, "$.extensions.action_criteria", errors)
     if version == "inquiry@1":
         inquiry_errors(data, errors)
     if version in ("action@1", "event@1") and "inquiry" in data.get("extensions", {}):
