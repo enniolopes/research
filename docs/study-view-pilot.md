@@ -69,9 +69,11 @@ The report gives paired differences and discordant counts for C−B and B−A, t
 
 At the 2026-11-29 handoff, the Research candidate was `679bccb7a97de03a858d94939244975f97e66607`. Two AI reviewers in separate sessions produced 96 assessments for 48 studies. Adjudication fixed all 48 keys and recorded material differences on 11 studies. Each study has two document phases for each of three conditions. No reserved responses or human maintenance times had been collected. Use the [freeze record](https://github.com/enniolopes/research/issues/44#issuecomment-7262086534) and subsequent issue updates to check for progress since this handoff.
 
+The [2026-11-30 collection record](https://github.com/enniolopes/research/issues/44#issuecomment-7281126710) supersedes that collection status: all 144 assigned sessions were initiated, producing 142 complete final answers and two budget failures preserved without replay. The integrated HAP passed before collection on the documented `gpt-5.4-2026-03-05` snapshot, with one shared limit of 32,000 gross tokens, 12 tools and 720 seconds per session. The independent mechanical audit included the failures and found no limit violations. Completion is not scientific approval. Blinded judging has started; adjudication and human maintenance measurements remain outstanding.
+
 A new coordinator can continue on [PR #56](https://github.com/enniolopes/research/pull/56) using a GitHub identity with push access to this repository. The archives are assets of the [coordinator draft release](https://github.com/enniolopes/research/releases/tag/untagged-100f0d113f1159a778e0). **Keep this release in draft.** Publishing it would expose the reserved material, including the answer keys. Participant sessions must run separately from the coordinator's GitHub credentials and files.
 
-In a new session, clone the PR branch and restore the handoff alongside the checkout. If the session already has the PR branch checked out, skip the clone command. The audit archive is optional for resuming #44.
+In a new session, clone the PR branch and restore the completed-collection kit alongside the checkout. If the session already has the PR branch checked out, skip the clone command. **Do not apply the reserved cases again.** This kit contains the collection and prospective judging release, but not the subsequently running judgments; check newer issue updates and judging checkpoints before starting a judging process. The original-source audit archive is optional.
 
 ```sh
 coord=$(mktemp -d)
@@ -79,24 +81,25 @@ git clone --branch docs/m5-resume-reserved-evaluation https://github.com/enniolo
 (
   set -e
   cd "$coord"
-  gh release download m5-coordinator-handoff --repo enniolopes/research --pattern research-m5-retomada.zip
-  echo '94785fddece90129b3ea00097b1ee2244ccfb62790f7f673d13b2cda1d6cf680  research-m5-retomada.zip' | sha256sum -c -
-  unzip -q research-m5-retomada.zip
+  gh release download m5-coordinator-handoff --repo enniolopes/research --pattern research-m5-collection-complete-2026-11-30.zip
+  echo '865e75671a6e9d0cdbe7fb7a8e94c78b263a7bd38805667809ced63ae92ee3df  research-m5-collection-complete-2026-11-30.zip' | sha256sum -c -
+  unzip -q research-m5-collection-complete-2026-11-30.zip
   sha256sum -c SHA256SUMS
-  echo "Read $coord/COMECE-AQUI.md"
+  echo "Read $coord/LEIA-PRIMEIRO.md"
 )
 ```
 
-Read `$coord/COMECE-AQUI.md` for the restoration procedure. For an audit, run `gh release download m5-coordinator-handoff --repo enniolopes/research --pattern research-44-coordenacao.zip --dir "$coord"` and verify the fingerprint below. If the draft is invisible in a fresh session, check the active identity with `gh auth status` and confirm it has push access to `enniolopes/research`.
+Read `$coord/LEIA-PRIMEIRO.md` to restore the evaluation Git history, recorded sessions, reviewed neutral packets and judging release. The bundle was restored in a fresh directory and its 142 completed sessions, two failures and both 144-packet panels were checked without API calls. For an original-source audit, run `gh release download m5-coordinator-handoff --repo enniolopes/research --pattern research-44-coordenacao.zip --dir "$coord"` and verify the fingerprint below. If the draft is invisible in a fresh session, check the active identity with `gh auth status` and confirm it has push access to `enniolopes/research`.
 
 | File | When to use it | SHA-256 |
 |---|---|---|
-| `research-m5-retomada.zip` | Resume #44 with the frozen interfaces, keys, allocation and development host check. Includes the evaluation Git history and the calibration and initial adoption records for #42, #43 and #45. | `94785fddece90129b3ea00097b1ee2244ccfb62790f7f673d13b2cda1d6cf680` |
+| `research-m5-collection-complete-2026-11-30.zip` | Resume blinded judging after collection. Includes the evaluation history, all 144 session records, reviewed neutral packets, judging release and candidate calculator; excludes subsequently running judgments. | `865e75671a6e9d0cdbe7fb7a8e94c78b263a7bd38805667809ced63ae92ee3df` |
+| `research-m5-retomada.zip` | Reconstruct the earlier pre-collection handoff, including frozen interfaces, keys, allocation, development materials and the calibration and initial adoption records for #42, #43 and #45. | `94785fddece90129b3ea00097b1ee2244ccfb62790f7f673d13b2cda1d6cf680` |
 | `research-44-coordenacao.zip` | Audit an excerpt against the original documents and supplements. | `c9e3ae67f53085b1c4338b19eaae0f52bef01a5815df7dddd60b6e8c83727312` |
 
-1. Use `COMECE-AQUI.md` to restore the evaluation history. Unpack the enclosed `research-44-retomada-codex-cloud.zip` and follow `ENSAIO.md` to reproduce the interfaces and allocation. Keep keys, future phases and the allocation outside participant workspaces.
-2. Exercise the **actual participant host** with a development case. Record the served model version and settings, enforce the agreed tool, token and wall-time limits, and verify that the session receives phase two only after its first answer is recorded. The previous GPT CLI returned HTTP 401 despite a local login. Three conversation subagents completed a two-phase development case, but shared a filesystem and provided no attestation of the served build or cumulative token limit. [Host test](https://github.com/enniolopes/research/issues/44#issuecomment-7263447946)
-3. Once the host passes, freeze its settings and use the assigned order to run the 144 fresh sessions. Release only the assigned study, condition and phase to each participant. Keep the blinded judgments and observed human maintenance times in the evaluation project. If the host check fails, record the blocker in #44 and preserve the reserved cases for collection.
+1. Restore the evaluation project outside the plugin checkout, following `LEIA-PRIMEIRO.md`. Read `CONTINUAR-COLETA.md` and the mechanical audit. Preserve the two initiated budget failures as unsuccessful cases; do not replace, exclude or replay them.
+2. Continue the two blinded judging panels using their existing orders, reviewed packets and prospective release. A fresh context receives only its neutral packet, never allocation, coordinator files or the other panel's report. Locator normalization must preserve the original answer and its citation errors. Invalid judge quotations remain judging-review gaps, not scientific failures assigned to the participant.
+3. Follow `judging/adjudication-plan.md`: reconcile disagreements while still blinded, freeze the neutral result before joining labels to conditions, and then use the candidate calculator. Keep human maintenance times unobserved until a human actually performs the work; agent duration or zero cannot substitute for them. Report observable contrasts and eligibility gaps without claiming that collection completion approves expansion.
 
 ## Human use
 
