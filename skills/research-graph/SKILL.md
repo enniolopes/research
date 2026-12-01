@@ -30,12 +30,12 @@ The study view, document view, graph and lineage validator read the same annotat
 
 Legacy annotations containing `inference:I<n>` are accepted but the inference token is ignored; it never carried an independent artifact. Scientific adequacy of the bridge from result/design/checks to wording remains reviewer judgement.
 
-Run these queries from the study directory. Set `RESEARCH_GRAPH_DIR` to the absolute parent directory of this installed `SKILL.md` as located by the host. In Claude Code you can use `RESEARCH_GRAPH_DIR="${CLAUDE_SKILL_DIR}"` while this skill is active.
+Run these queries from the study directory using the interpreter selected by [runtime invocation](../research-map/SKILL.md#runtime-invocation). Set `RESEARCH_GRAPH_DIR` to the absolute parent directory of this installed `SKILL.md` as located by the host. In Claude Code you can use `RESEARCH_GRAPH_DIR="${CLAUDE_SKILL_DIR}"` while this skill is active.
 
 ```bash
-python3 "${RESEARCH_GRAPH_DIR}/scripts/graph.py" trace C1 RESEARCH.map
-python3 "${RESEARCH_GRAPH_DIR}/scripts/graph.py" why T1 RESEARCH.map
-python3 "${RESEARCH_GRAPH_DIR}/scripts/graph.py" changed DATA1 RESEARCH.map
+"${RESEARCH_PYTHON}" "${RESEARCH_GRAPH_DIR}/scripts/graph.py" trace C1 RESEARCH.map
+"${RESEARCH_PYTHON}" "${RESEARCH_GRAPH_DIR}/scripts/graph.py" why T1 RESEARCH.map
+"${RESEARCH_PYTHON}" "${RESEARCH_GRAPH_DIR}/scripts/graph.py" changed DATA1 RESEARCH.map
 ```
 
 For a claim, result or run, `trace` and `why` follow the manuscript annotations and RUN receipts. For each reachable RUN they identify the hypothesis, assumption wording, check and failure action in `analysis-plan.md` at its declared `analysis_plan_freeze`. The freeze must be in the run's history and precede the output commit. A receipt with an `execution_freeze` must also place the plan at or before that execution boundary. An unavailable freeze, hypothesis or test is reported as `NOT_VERIFIED`. A recorded assumption alone gives no evidence that its check passed.

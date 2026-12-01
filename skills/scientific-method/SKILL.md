@@ -16,6 +16,8 @@ This is the public entry point. The user talks to this skill; internal skills an
 
 Keep the study as the working directory. Locate sibling skills, scripts and agent instructions relative to this installed skill. A host that supports a named role can invoke it directly. On other hosts, use a fresh context with the installed role instructions and only the inputs permitted for that role. Record the actual provider and context. When the required capability is unavailable, report the missing review or exploration.
 
+Before calling a runtime script, resolve a supported interpreter using [runtime invocation](../research-map/SKILL.md#runtime-invocation). Choose the view input by the material requested, using [study views](../research-map/SKILL.md#study-views); ordinary documents do not require native study records.
+
 ## Five laws
 
 1. **Evidence outranks narrative.** What was read or executed against an identified target outranks memory, confidence and author explanation. Own computed results require executed code; externally reported results require inspected source attribution and must not be presented as reproduced.
@@ -46,7 +48,7 @@ The eight research phases below remain the lifecycle/navigation layer. Preflight
 
 - No arguments (including the skill name alone) — `status` → [Guided continuation](#guided-continuation). An explicit `status` ends with the read-only report.
 - `start <question>` — choose the route by the answer sought. For an interpretation of documents or accounts, follow [documentary inquiry](reference/inference-and-revision.md#start-a-documentary-inquiry). For a new quantitative study, start phase 1, establish the protocol question and first material decision, then initialize the map with one concrete next action. In any existing study, resume its current records and honor its controls before adding a question.
-- `status` — run `view status --root . --audience model` directly through the installed research-map dispatcher. For a standalone manuscript, use `--document FILE` in place of `--root .`. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same audience for explanation and impact queries. For “Can I still use this conclusion?” on a native claim, use the targeted committed-input check. [Study views](../research-map/SKILL.md#study-views)
+- `status` — select the input using [study views](../research-map/SKILL.md#study-views), then run `view status --audience model` directly through the installed research-map dispatcher. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same input and audience for explanation and impact queries. For “Can I still use this conclusion?” on a native claim, use the targeted committed-input check.
 - `review [path]` — run phase 7 for native work; use `reference/external-review.md` for third-party or historical work without native artifacts.
 - `replay RUN-<n>` — invoke the research-map replay helper when the run records a replay recipe; report `EXACT | DRIFT | ERROR | NOT_VERIFIED` without treating replay status as scientific truth.
 - anything else — answer the user's normal research request, but run the applicable preflight before a consequential action.
@@ -93,13 +95,7 @@ When a project declares `.research/policy.json`, treat it as the deterministic a
 
 ## Problem first
 
-Phase 1 is not ceremony. Before optimizing an answer, establish that the research has a precise, falsifiable question and that any empirical premise needed to justify the research survives an attempt to make it disappear.
-
-Gate 1A writes the problem statement from `reference/problem-statement.md`: claim, unit, estimand, refutation, objection, who cares and non-goals. Log an exploration budget before invoking `explorer`; default to a small active portfolio (usually up to three), but allow more when a logged scope decision and budget justify them. Route non-adopted lineages to `Deferred`.
-
-Gate 1B writes the problem brief from `reference/problem-brief.md`. It establishes the empirical premise using either inspected external evidence or local executed evidence, states construct/population/measure/reference/magnitude, and attempts falsification before assertion. Local evidence is checked against aggregates; external evidence follows CITE. `NOT_SHOWN` closes or reformulates the research; it is not failure. The confirmatory protocol does not freeze while a required premise is unestablished.
-
-Read `reference/01-problem.md` when entering/reopening phase 1.
+Before optimizing an answer, establish a precise, falsifiable question and challenge the empirical premise that justifies it. When entering or reopening phase 1, follow [the problem procedure](reference/01-problem.md) for Gate 1A formulation and Gate 1B evidence. A required premise must be established before the confirmatory protocol freezes.
 
 ## Analysis plan and execution
 
@@ -115,16 +111,7 @@ Git proves repository ordering and recorded diffs, not absence of prior human/mo
 
 If DATA1 adaptively generated or selected a commitment, reusing DATA1 as independent confirmatory or validation evidence for that commitment is invalid. Route the result to `EXPLORATORY`, use defensible independent/held-out evidence, or reopen the design. Registration after exposure does not erase exposure.
 
-A post-freeze idea has exactly four destinations:
-
-1. `SPECIFICATION` — an already-prospective, scientifically defensible alternative preserving the same estimand;
-2. `EXPLORATORY` — result-driven/hypothesis-generating, never allowed to rewrite confirmatory history;
-3. `DEFERRED` — recorded with entry condition;
-4. `REOPEN` — changes the confirmatory commitment through a logged decision and new freeze.
-
-The route must become durable before CHANGE_PLAN is complete. `SPECIFICATION` points to the already-frozen T<n>/dimension and becomes a specification run if executed; an executed `EXPLORATORY` route gets an exploratory run manifest, while an unexecuted retained idea is written to `Deferred`; `DEFERRED` is written to the map with its entry condition; `REOPEN` appends a decision and creates new freezes. A verbal classification alone is not state.
-
-Silent rewrite is not a state.
+Before retaining or acting on a post-freeze idea, complete [CHANGE_PLAN](reference/preflights.md#change_plan), including its durable destination. Silent rewriting of a commitment is not a route.
 
 ## Claims and lineage
 
@@ -187,16 +174,7 @@ Invoke delegates; do not simulate them by reading their instructions. If a neede
 
 ## Decision log
 
-A methodological decision keeps the existing append-only contract:
-
-```text
-### D-<n> · <YYYY-MM-DD> · <short title>
-<decision>
-Rationale: <evidence/source>
-Revision condition: <observation that reopens it; or not revisable with reason>
-```
-
-After commit, change it only by a later block with `Supersedes: D-<k>`.
+Record methodological decisions using the [decision-log contract](../research-map/reference/map-schema.md#decision-log), including rationale and revision condition. It owns the block format and committed-history rules.
 
 ## Reporting to the user
 

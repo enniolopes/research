@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,12 +10,10 @@ from uuid import uuid4
 
 import epistemic
 import execute
-import policy
 import validate as structural
 import release
-import review
-from contracts import CORE_RULES, CORE_VERSION, DIRECTORIES, RULES_SHA256, ContractError, canonical, confirmatory_identity, digest, inquiry_link, inquiry_step_binding, load, loads, schema_files, validate
-from events import ProjectLock, RecoveryRequired, anchor, atomic, begin, check_anchor, event, finish, git_dir, inquiry_attempt, inquiry_execution, journal, now, runtime, unfinished, write_execution_events
+from contracts import DIRECTORIES, ContractError, canonical, confirmatory_identity, digest, inquiry_link, inquiry_step_binding, load, loads, schema_files, validate
+from events import ProjectLock, RecoveryRequired, anchor, atomic, begin, check_anchor, event, finish, inquiry_attempt, inquiry_execution, journal, now, runtime, unfinished, write_execution_events
 from resources import ancestor, applicability, committed_unchanged, fingerprint, frozen_bytes, git, head, safe_path
 from supervision_state import Store, check_supervision
 

@@ -40,20 +40,20 @@ A claim-only review, an unverified separation witness or a review of different b
 
 ## Operator interface
 
-Use the installed plugin's `skills/research-map/scripts/research.py` as the dispatcher:
+Resolve `RESEARCH_MAP_DIR` and `RESEARCH_PYTHON` using [runtime invocation](../SKILL.md#runtime-invocation), then use the installed dispatcher:
 
 ```sh
-python3 <research-map>/scripts/research.py supervise init --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise init --root .
 # Commit .research/project.json before material actions.
-python3 <research-map>/scripts/research.py supervise capabilities
-python3 <research-map>/scripts/research.py supervise resume --root .
-python3 <research-map>/scripts/research.py supervise propose --root . --request /tmp/action.json
-python3 <research-map>/scripts/research.py supervise run --root . --request /tmp/action.json
-python3 <research-map>/scripts/research.py supervise admit --root . --request /tmp/action.json
-python3 <research-map>/scripts/research.py supervise validate --root . --strict
-python3 <research-map>/scripts/research.py supervise release-inspect --root . --id REL-1
-python3 <research-map>/scripts/research.py supervise graph --root .
-python3 <research-map>/scripts/research.py validate RESEARCH.map --offline
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise capabilities
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise resume --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise propose --root . --request /tmp/action.json
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise run --root . --request /tmp/action.json
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise admit --root . --request /tmp/action.json
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise validate --root . --strict
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise release-inspect --root . --id REL-1
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" supervise graph --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" validate RESEARCH.map --offline
 ```
 
 Requests can arrive through stdin (`--request -`) so transport does not dirty an execution freeze. Request schemas live in `../schemas/`; Python `contracts` exports the same definitions, `CORE_VERSION` and `RULES_SHA256`. Use those constants rather than inventing a rules fingerprint. Resource descriptors bind a repository-relative regular file to a full Git revision and SHA-256 of its bytes; source snapshots also require URI and retrieval timestamp. `resources.resource()` constructs descriptors. IDs and all record fields are strict; unknown fields, duplicate JSON keys, non-finite numbers, invalid project IDs and fingerprints are rejected.

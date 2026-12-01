@@ -42,8 +42,9 @@ def permitted_origins(reader, root, names, *, literal_paths=False):
     return False
 
 
-def visible_entries(reader, root, entries, controlled):
-    if not controlled:
+def visible_entries(reader, root, entries):
+    # A cited origin can introduce a policy not encountered while reading its source.
+    if getattr(reader, "audience", "local") != "model":
         return entries
     result = []
     for entry in entries:
@@ -281,7 +282,7 @@ def decision_paths(text):
             yield name
 
 
-def decision_entries(reader, root, doc, controlled):
+def decision_entries(reader, root, doc):
     """Project reasons and cited paths from this log, without inspecting the cited files."""
     citations = {}
     for index, ident, end, body in decision_blocks(doc):
@@ -309,7 +310,7 @@ def decision_entries(reader, root, doc, controlled):
         if conditions:
             finding["details"]["revision_conditions"] = conditions
         # A visible citation could disclose a withheld finding even when its target is public.
-        if controlled and not visible_entries(reader, root, [finding], controlled):
+        if not visible_entries(reader, root, [finding]):
             continue
         yield finding
         for name in decision_paths(rationale):
@@ -663,10 +664,10 @@ def collect(reader, root):
                                               "\n".join(body).strip(), [key.upper()],
                                               basis="current analysis plan"))
     for decisions in native_files(reader, root, layout.get("decisions", [])):
-        entries.extend(decision_entries(reader, root, decisions, controlled))
+        entries.extend(decision_entries(reader, root, decisions))
     # Never open manuscript outcomes or result artifacts to fill an early status report.
     if not analysis_reached(doc.text):
-        return visible_entries(reader, root, entries, controlled)
+        return visible_entries(reader, root, entries)
     withheld_results = set()
     results = list(receipt_entries(reader, root, controlled, withheld_results))
     controlled = controlled or getattr(reader, "model_policy_observed", False)
@@ -691,4 +692,4 @@ def collect(reader, root):
                 claim["details"]["support_status"] = "ambiguous" if matches else "receipt unavailable"
             entries.append(claim)
     entries.extend(review_reports(reader, root, document_versions))
-    return visible_entries(reader, root, entries, controlled)
+    return visible_entries(reader, root, entries)
