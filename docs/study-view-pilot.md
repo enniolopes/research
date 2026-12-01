@@ -2,6 +2,17 @@
 
 This proposed pilot asks whether an agent makes better revision decisions when it can locate the exact argument that changed. Before running it, freeze the case manifest, answer keys, prompts, software versions, budgets and decision rules below. Keep the reserved cases out of development and rubric calibration.
 
+## Disposition of the recorded evaluation
+
+**Do not expand addressable rationales (C) on the basis of this evaluation.** The original calculator result remains `not_eligible`: 21 judgments and all 48 paired human maintenance measurements remain unresolved/unobserved. This closes the expansion recommendation under the recorded outcomes, not those evidence gaps or the question of Research's overall efficacy.
+
+A **post-exposure exploratory sensitivity check** on 2026-12-01 asks whether resolving only the pending judgments could meet the original benefit threshold. Keeping every recorded outcome fixed and technical missing answers as failures, B has 33 passes and seven pending labels; C has 28 passes and eight pending labels. Even the most favorable completion for C gives 36 versus 33 passes in 48 studies: **+6.25 percentage points**. Across all 32,768 binary completions of these 15 B/C labels, the difference ranges from −25 to +6.25 points; none meets the original requirement that the paired 95% interval lie entirely above +10 points. These are hypothetical completion bounds, not observed scores, imputations, population bounds or a new primary analysis. The private closure supplement records the exact inputs, unchanged calculator and independent review.
+<!-- claim:C1 result:R1 — closure-01/result.json in the coordinator closure supplement; historical evaluation, post-exposure sensitivity -->
+
+This argument is conditional on the recorded judgments. The diagnostic supplement documents semantic objections to some judgments; this check does not resolve them. It does not require treating the disputed critical-error classification as established product harm. Neither superiority of B nor ineffectiveness of Research follows. The original result and all reserved materials remain unchanged.
+
+The product consequence is to retain the existing runtime and avoid making additional rationale structure or the experimental prefetch helper mandatory on this evidence. No new participant/judge round is needed solely to rescue this fixed comparison. The native Codex development case demonstrates a bounded successful revision, not incremental benefit. A future adoption comparison in native Codex or Claude Code belongs to [#45](https://github.com/enniolopes/research/issues/45): compare the installed plugin with the same sources, Git history and a good handoff without it; evaluate consequential corrections, irrelevant edits and withdrawn evidence with surviving independent support. Its endpoints must concern revision correctness and defensible actions, with observed human effort if claiming human benefit. It requires its own prospective design and cannot replace this evaluation retroactively.
+
 ## What would justify shipping or expanding Research?
 
 | Claim to evaluate | Observable task and failure condition |
@@ -105,6 +116,7 @@ Read `$coord/LEIA-PRIMEIRO.md` to restore the complete evaluation history and ru
 
 | File | When to use it | SHA-256 |
 |---|---|---|
+| `research-m5-closure-2026-12-01.zip` | Self-contained post-exposure completion-bound calculation and independent review. Reproduces all 32,768 hypothetical B/C completions offline; no original score is changed. Follow `LEIA-CLOSURE.md`. | `32cb917224835ed42e36dafa1005084ec0a8f433252333b6edc18e7395a4d9a9` |
 | `research-m5-analysis-snapshot-2026-11-30.zip` | Current handoff after adjudication and calculation. Includes the complete private evaluation history, reviewed report, candidate calculator and offline restoration verifier. | `1413fd3ae8328c746b23a04f05267b3ecb74ff90c8831eb02da7fef8232b1211` |
 | `research-m5-technical-diagnostics-2026-11-30.zip` | Exploratory diagnostic supplement to the analysis snapshot: protocol audit, citation/semantic checks, offline runtime tests, historical calibration evidence and an incremental Git bundle. Follow its own `LEIA-DIAGNOSTICO.md`; it does not replace frozen scores. | `52a6b412839944683c36bffeaaf1bc2f07f5aa7cacbbd6c2e5a91fdcd84d8121` |
 | `research-m5-e1-development-2026-11-30.zip` | Root-cause plan and completed synthetic E1 development test, with reviews and incremental Git history. Requires the diagnostic snapshot; follow `LEIA-E1.md`. Does not replace M5 scores. | `400ba7922b095d8be3ae647730712f1093a196830ce85bc5a47cf3ce7b2d0473` |
