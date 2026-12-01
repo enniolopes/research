@@ -4,6 +4,8 @@ Conduct an empirical study from question to manuscript in Claude Code or Codex C
 
 ## Start a study
 
+The normal workflow uses the installed plugin in your native agent session. The custom API executors used in development evaluations are not required setup for Research.
+
 Use Git, Python 3.10+ and either Claude Code or a Codex CLI with `codex plugin marketplace add`. Work in a Git repository for **your study**, separate from this plugin's source repository. For a new study, run in a terminal:
 
 ```sh

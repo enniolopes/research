@@ -2,6 +2,14 @@
 
 `tools/prefetch_study_view.py` lets a host acquire already determined study views before asking a model to interpret them. It is an optional repository tool, not a new scientific entry point or the default skill route. Its interface is experimental. The motivation and empirical limits are in the [E4 integration decision](study-view-pilot.md#integration-decision-after-e4).
 
+## Native sessions are the primary product workflow
+
+Research is primarily used as an installed plugin inside Codex or Claude Code with the user's normal host account, including subscription-backed sessions. This tool is auxiliary acquisition tooling; it is not a required external service or an API-key prerequisite for using Research.
+
+E2–E4 used a custom API executor. That executor could acquire evidence before a model generation and enforce its own token ledger. Those properties are not evidence of subscription-session behavior, quota savings or latency improvements. This component does not install a native pre-generation hook: if a native agent invokes it as a tool, that invocation still belongs to the agent's normal tool flow. The intended improvement in native use must be measured there, including skill activation, tool selection, a fresh-session restart and the host's actually observable limits.
+
+Do not make this helper the default native workflow or treat the API experiment as validation of the subscription experience. Native Codex and Claude Code observations must be recorded separately; an unavailable host or unobservable quota is a gap, not a successful test.
+
 ## Ownership
 
 - The existing Research CLI owns source authorization, phase filtering, query semantics and each query's read consistency.
