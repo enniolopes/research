@@ -111,4 +111,6 @@ Start with [AGENTS.md](AGENTS.md) for maintenance constraints and verification c
 
 To evaluate improvements to Research, use the [study-view evaluation protocol and offline calculator](docs/study-view-pilot.md#calculate-the-decision). It reports critical errors, paired differences between conditions, uncertainty and the cost of maintaining the records.
 
+The [native with/without Research development comparison](docs/native-value-pilot.md) found 6/6 successful revisions in both conditions on six explicit synthetic tasks. It observed no incremental scientific benefit on those tasks; it does not establish general equivalence or replace the M5 decision.
+
 License: [CC BY-NC 4.0](LICENSE).
