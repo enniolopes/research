@@ -14,7 +14,9 @@ argument-hint: 'status|init|resume|update|validate [path to study]'
 
 `scientific-method` normally invokes this skill automatically. Do not require the user to perform a session ritual manually.
 
-- `status` — call `view status --root . --audience model` directly, including for the first request in a study. Explanation and impact requests use the corresponding view with the same audience. [Study views](#study-views)
+For script calls in any mode below, first use [runtime invocation](#runtime-invocation) to resolve the installed script directory and an available interpreter.
+
+- `status` — select the input using [Study views](#study-views), then call `view status --audience model` directly, including for the first request. Explanation and impact requests use the same input and audience.
 
 ## Map contract
 
@@ -47,12 +49,44 @@ A stale map never outranks current executable/source evidence. If map narrative 
 
 From the study directory, use the installed dispatcher to inspect recorded material offline. In the commands below, set `RESEARCH_MAP_DIR` to the absolute parent directory of this installed `SKILL.md`. Resolve it from the skill path supplied by your host. In Claude Code you can use `RESEARCH_MAP_DIR="${CLAUDE_SKILL_DIR}"` while this skill is active. Keep the study as the working directory. For any output sent to a model, select `--audience model` in either format. Use `--audience local` for direct human inspection. Apply the study's [capability policy](reference/capability-policy.md) to sources and quoted material.
 
+Choose the input before querying:
+
+- For a supplied manuscript or ordinary study document, use `--document FILE` directly, even when several related files share the directory. Select the document the user wants assessed or revised, not an arbitrary neighboring file. Set `RESEARCH_DOCUMENT` to that file's path for the example below.
+- For the recorded study as a whole, use `--root .`. This reads native records or the existing `RESEARCH-REVIEW.md` / `RESEARCH-STUDY.md` account. A folder containing ordinary documents alone is not an indexed study. Do not create a map or review history merely to make a query succeed.
+- If no target is established and several studies or documents could match, ask for the intended target. Do not inspect their contents to guess. Missing or withheld material is a coverage limit, not permission to switch inputs and bypass it.
+
 For status, explanation and impact, answer solely from the view, including when coverage is partial or a source is unsupported. The view applies source permissions and phase boundaries. Opening the map, manuscripts or results separately, invoking operational resume or running validators to complete the answer can expose blinded or restricted outcomes.
 
+### Runtime invocation
+
+Resolve `RESEARCH_MAP_DIR` from this installed skill as described above. Before the first runtime call, select an available Python 3.10+ interpreter. In a POSIX shell, run this probe and retain the resolved `RESEARCH_PYTHON` path for subsequent calls (shell variables may not persist between host tool calls). Use it for the installed scripts and local Python checks; do not assume a `python` alias exists or install one. If neither name works, report that runtime execution is unavailable and continue only work that does not require it.
+
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view status --root . --audience model
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view explain C1 --root . --audience model --format json
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view explain C1 --check-inputs committed --root . --audience model
+RESEARCH_PYTHON=
+for research_candidate in python3 python; do
+    if "$research_candidate" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+        RESEARCH_PYTHON="$(command -v "$research_candidate")"
+        break
+    fi
+done
+if [ -z "$RESEARCH_PYTHON" ]; then
+    printf '%s\n' 'Research runtime requires an available Python 3.10+ interpreter.' >&2
+    exit 1
+fi
+```
+
+With the interpreter and the intended input selected, use the corresponding command:
+
+```bash
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view status --document "${RESEARCH_DOCUMENT}" --audience model
+```
+
+For recorded study state and native claims:
+
+```bash
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view status --root . --audience model
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view explain C1 --root . --audience model --format json
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view explain C1 --check-inputs committed --root . --audience model
 ```
 
 The status field describes query coverage. For visible native runs or claims, `input_scope: not_checked` records that the status query did not compare input versions. A scientific judgment needs a source, scope and author. Use the selector from the response when a short ID identifies several occurrences. For a changed study resource, pass its selector to `view impact` with the same root and audience. Inspect the reported support paths, remaining evidence and coverage before recording a revised judgment. A newly discovered dependency may need to be recorded first.
@@ -61,14 +95,18 @@ When asked whether a native claim still applies, use the committed-input check o
 
 A changed input calls for checking whether the estimate or its interpretation changes. Preserve the historical receipt and give a new execution its own run and result identifiers. An authorship erratum can require a citation update while the reported table retains its scope. A causal reading of an unchanged coefficient still requires support from the study design. Historical replay separately tests regeneration at the recorded freeze.
 
-For a documentary inquiry, `view status --root .` resumes `RESEARCH-STUDY.md` when the root has no native state or external review. When several documents coexist, select the intended file with `--document FILE`; `view impact PATH --document FILE` traces inline citations relative to that file. Keep `--audience model` for model-facing reads.
+### Impact requires a recorded relationship
+
+For a documentary inquiry or standalone document, `view impact PATH --document FILE --audience model` traces declared inline citations relative to that document. Use a cited path or a selector returned by the view, not the filename of a new correction merely because it is nearby. The correction may revise a source already cited under another path; identify that source from the permitted view before querying impact. Keep the same input and audience.
+
+When no corresponding relationship is recorded, an impact query cannot locate the affected reasoning. Do not repeat the query with guessed filenames or add a link just to obtain a result. Report the missing relationship for a status/impact request. For an authorized substantive review or revision, follow the [external review procedure](../scientific-method/reference/external-review.md) and assess the supplied evidence under its access and exposure constraints. Record any newly justified relation as part of that work, not as pre-existing provenance. `not_found` or an empty impact result never establishes that a claim is unaffected.
 
 For a standalone manuscript, use `view status --document FILE --audience model` or `view explain SELECTOR --document FILE --audience model`. The dispatcher reads UTF-8 text directly. An optional `--review REPORT` supplies a separate text review whose first nonblank line is `Document-SHA256: <64 hex digits>` for the exact manuscript bytes. Distinguish what the author reported, what the reviewer reconstructed and what a recorded execution reproduced. A missing judgment is a gap. When the user requests an assessment, follow the appropriate study or [external review procedure](../scientific-method/reference/external-review.md). For a PDF review, inspect authorized pages and cite their locations.
 
 ### Find the same claim in another clone
 
 1. Use clean clones of the same study, with the files used by the view at their committed versions and no untracked or ignored files affecting the study. Give the recipient the full study commit SHA, the visible claim entry's repository-relative `source` and its exact `locator`, including any column (for example, `L2:196`). Share these fields only with an authorized audience. If the model view withholds the revision, an authorized human can compare the commits locally.
-2. In the receiving clone, check that `git rev-parse HEAD` equals the supplied SHA. A location at a different revision can identify a different claim. At the matching revision, run `python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view status --root . --audience model --format json` with the same study input and audience as the sender.
+2. In the receiving clone, check that `git rev-parse HEAD` equals the supplied SHA. A location at a different revision can identify a different claim. At the matching revision, run `"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view status --root . --audience model --format json` with the same study input and audience as the sender.
 3. Find the entry in `entries` matching both `source` and `locator`. For exactly one match, pass **its local selector** to `view explain SELECTOR --root . --audience model`. Selectors can change between clones and two claims can share `C1`. Report multiple matches as ambiguous. If the view omits or withholds the entry, report that limit and keep the same access boundary.
 
 ## `update`
@@ -80,7 +118,7 @@ Update only on observable events: gate state/evidence changed, hypothesis termin
 Run the composed validator:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/validate_all.py" RESEARCH.map --offline
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/validate_all.py" RESEARCH.map --offline
 ```
 
 Structural checks:
@@ -106,7 +144,7 @@ A check with nothing to examine reports `NOT_VERIFIED`, never `PASS`. Exit is no
 Use `--only` to isolate checks, for example:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/validate_all.py" RESEARCH.map --offline --only plan,runs,lineage,exposure
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/validate_all.py" RESEARCH.map --offline --only plan,runs,lineage,exposure
 ```
 
 Mechanical `PASS` means only that those invariants passed. It never means the design, method or claim is scientifically true.
@@ -114,7 +152,7 @@ Mechanical `PASS` means only that those invariants passed. It never means the de
 For a run with a recorded replay recipe, computational regeneration is a separate check:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/replay.py" RUN-4 --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/replay.py" RUN-4 --root .
 ```
 
 It returns `EXACT`, `DRIFT`, `ERROR`, or `NOT_VERIFIED`. If a matching output already contained the reported bytes at the execution freeze, regeneration of that output is `NOT_VERIFIED`. Freeze a new run with a fresh output path to demonstrate regeneration. Replay is useful evidence, not a prerequisite for a scientifically valid run; restricted data, expensive computation or unavailable historical environments may legitimately remain `NOT_VERIFIED`.

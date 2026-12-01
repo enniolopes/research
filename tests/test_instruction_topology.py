@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -33,14 +34,14 @@ class InstructionTopologyTests(unittest.TestCase):
     def test_documented_status_runs_from_study_without_host_variables(self):
         skill = ROOT / "skills/research-map"
         example, = (line for line in (skill / "SKILL.md").read_text().splitlines()
-                    if line.startswith("python3 ") and " view status " in line)
+                    if line.startswith('"${RESEARCH_PYTHON}" ') and " view status --root " in line)
         with tempfile.TemporaryDirectory(prefix="research study ") as tmp:
             study = Path(tmp)
             (study / "RESEARCH.map").write_text(
                 "## Layout\n- protocol: protocol.md\n## Question\n"
                 "Timing? → `protocol.md#question`\n## Last session\n- Next: Obtain timestamps.\n")
             (study / "protocol.md").write_text("## Question\nAre departures late?\n")
-            env = {**os.environ, "RESEARCH_MAP_DIR": str(skill)}
+            env = {**os.environ, "RESEARCH_MAP_DIR": str(skill), "RESEARCH_PYTHON": sys.executable}
             env.pop("CLAUDE_SKILL_DIR", None)
             result = subprocess.run(["sh", "-c", example], cwd=study, env=env,
                                     text=True, capture_output=True)

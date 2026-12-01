@@ -10,7 +10,7 @@ Start with the question, the available corpus and why those sources can speak to
 
 For each material interpretation, cite the passage using an inline Markdown link to the local source and a locator such as the speaker turn or section. Explain whose words they are, your reasoning and its scope. Check a conflicting passage or plausible alternative when available. Cite all material origins in the section that uses them so the study policy can be applied. Use authorized material throughout. Version the account and the sources or their permitted references in Git.
 
-On a correction, use the study view's impact query to locate candidate interpretations. Inspect the corrected passage in context before updating the account. Preserve separately supported readings and leave a reason for the revision in the study history. Seek separate-context review before releasing material claims. The study view supports navigation here; quantitative validators and run receipts apply when there is an actual quantitative analysis.
+On a correction, follow [impact requires a recorded relationship](../../research-map/SKILL.md#impact-requires-a-recorded-relationship) to locate candidate interpretations where links exist. Inspect the corrected passage in context before updating the account. Preserve separately supported readings and leave a reason for the revision in the study history. Seek separate-context review before releasing material claims. The study view supports navigation here; quantitative validators and run receipts apply when there is an actual quantitative analysis.
 
 ## Close a documentary inquiry
 
@@ -48,7 +48,7 @@ Within the declared budget, prefer the feasible observation that could change th
 ## Revise only what the correction warrants
 
 1. Identify the changed source/data/assumption/result and retain its previous identity/version. Corrected computed results receive a new run/result identity under the existing run contract.
-2. Use graph `changed` and source inspection to find candidate consequences. The graph is incomplete navigation, not proof that an unlisted claim is unaffected; check manuscript, figures, summaries and shared assumptions too.
+2. Use graph `changed` where native lineage exists; for documents follow [the view's relationship boundary](../../research-map/SKILL.md#impact-requires-a-recorded-relationship). During authorized revision, inspect the permitted manuscript, figures, summaries and shared assumptions too. Navigation is incomplete, not proof that an unlisted claim is unaffected.
 3. For each affected claim inspect the actual inference and any remaining independent support. Record whether its scope/support is retained, narrowed, withdrawn or pending reassessment. These are revision dispositions, not new hypothesis terminal states. Loss of one support does not prove falsity; do not withdraw an unaffected empirical result merely because its preferred explanation failed.
 4. Append a decision naming the changed evidence, affected claim IDs, old/new evaluation, surviving support, unresolved checks and revision condition. If superseding a decision, name it explicitly. Update the authoritative manuscript/plan and map pointers; preserve history. A deferred reassessment must remain visible and cannot silently pass CLAIM/PUBLISH.
 5. Rerun only affected computations/checks and obtain fresh review of material changes. Unrelated supported work can proceed.

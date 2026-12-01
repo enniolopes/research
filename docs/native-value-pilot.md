@@ -124,9 +124,9 @@ The recorded treatment trajectories reveal three distinct sources of extra work:
   request/representation mismatch does not justify making the runtime infer links
   as if they had been recorded.
 
-These are concrete navigation and invocation improvement targets. Reproduce them
-offline against the captured inputs before changing routing or examples; preserve
-honest partial/not-found behavior. A full new scientific collection is unnecessary
+These are concrete navigation and invocation improvement targets, addressed by
+the instruction correction below after offline reproduction against the captured
+inputs, preserving honest partial/not-found behavior. A full new scientific collection is unnecessary
 to demonstrate these mechanical failures. Any later claim that a routing fix improves
 scientific outcomes needs its own comparison; successful recovery here is not that
 evidence. More review, longer prose and more tool calls are not themselves benefits.
@@ -164,4 +164,33 @@ These commands require no model generation, API key or login.
 Repository checks passed: eight focused instruction-topology tests, all 215 tests,
 Python compilation and both plugin JSON documents. They establish mechanical
 contracts, not scientific efficacy. No new scientific cases were generated after
-the fixed twelve attempts, and no runtime or skill behavior is changed by this report.
+the fixed twelve attempts. Those checks describe the original report commit;
+the following correction has its own verification.
+
+## Instruction correction after the comparison
+
+The same PR now corrects the shared invocation procedure in research-map and routes
+scientific-method to it. It selects an available Python 3.10+ executable before
+calling scripts, selects an explicitly requested document with `--document`, and
+reserves root mode for recorded study state. Impact navigation uses recorded
+relationships; a newly received correction filename is not presumed to be a cited
+source. Missing links remain unknown, and ordinary status queries gain no permission
+to bypass withheld material or manufacture study records.
+
+Before the edit, a temporary copy of NV02's original inputs reproduced empty partial
+root coverage, a complete document view, `not_found` for the uncited correction and
+exit 127 for the unavailable `python` alias. The new executable-documentation tests
+failed before the procedure existed, then passed after the edit. They exercise
+Python-name fallback and unavailable interpreters, paths with spaces, selection of
+the requested document beside another study, and denied model egress. Existing
+document-view tests cover linked versus unlinked impact and restricted material.
+The focused invocation, instruction-topology and document-view checks passed;
+the full suite now contains 217 tests. The separate instruction review found an
+invalid policy fixture in the new test; it was corrected to validate both allowed
+and denied policies before checking visibility, and the finding was closed.
+
+The runtime, policy rules, frozen participant outputs and scientific scores are
+unchanged. These checks test the published commands and existing query contracts;
+they do not demonstrate that a native agent always follows the new instructions,
+that its elapsed time falls, or that scientific efficacy improves. No further
+participant collection was performed for this instruction correction.

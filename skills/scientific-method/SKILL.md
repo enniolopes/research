@@ -16,6 +16,8 @@ This is the public entry point. The user talks to this skill; internal skills an
 
 Keep the study as the working directory. Locate sibling skills, scripts and agent instructions relative to this installed skill. A host that supports a named role can invoke it directly. On other hosts, use a fresh context with the installed role instructions and only the inputs permitted for that role. Record the actual provider and context. When the required capability is unavailable, report the missing review or exploration.
 
+Before calling a runtime script, resolve a supported interpreter using [runtime invocation](../research-map/SKILL.md#runtime-invocation). Choose the view input by the material requested, using [study views](../research-map/SKILL.md#study-views); ordinary documents do not require native study records.
+
 ## Five laws
 
 1. **Evidence outranks narrative.** What was read or executed against an identified target outranks memory, confidence and author explanation. Own computed results require executed code; externally reported results require inspected source attribution and must not be presented as reproduced.
@@ -46,7 +48,7 @@ The eight research phases below remain the lifecycle/navigation layer. Preflight
 
 - No arguments (including the skill name alone) — `status` → [Guided continuation](#guided-continuation). An explicit `status` ends with the read-only report.
 - `start <question>` — choose the route by the answer sought. For an interpretation of documents or accounts, follow [documentary inquiry](reference/inference-and-revision.md#start-a-documentary-inquiry). For a new quantitative study, start phase 1, establish the protocol question and first material decision, then initialize the map with one concrete next action. In any existing study, resume its current records and honor its controls before adding a question.
-- `status` — run `view status --root . --audience model` directly through the installed research-map dispatcher. For a standalone manuscript, use `--document FILE` in place of `--root .`. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same audience for explanation and impact queries. For “Can I still use this conclusion?” on a native claim, use the targeted committed-input check. [Study views](../research-map/SKILL.md#study-views)
+- `status` — select the input using [study views](../research-map/SKILL.md#study-views), then run `view status --audience model` directly through the installed research-map dispatcher. Summarize the question, recorded conclusion, uncertainty and next action from the returned entries. Use the same input and audience for explanation and impact queries. For “Can I still use this conclusion?” on a native claim, use the targeted committed-input check.
 - `review [path]` — run phase 7 for native work; use `reference/external-review.md` for third-party or historical work without native artifacts.
 - `replay RUN-<n>` — invoke the research-map replay helper when the run records a replay recipe; report `EXACT | DRIFT | ERROR | NOT_VERIFIED` without treating replay status as scientific truth.
 - anything else — answer the user's normal research request, but run the applicable preflight before a consequential action.
