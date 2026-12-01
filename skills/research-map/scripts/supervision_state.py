@@ -9,7 +9,7 @@ import epistemic
 import review
 from contracts import ContractError, DIRECTORIES, load, validate
 from events import RecoveryRequired, check_anchor, inquiry_execution
-from resources import applicability, ancestor, committed_unchanged, fingerprint, first_commit, frozen_bytes, git, resolve, verify
+from resources import applicability, ancestor, committed_unchanged, descriptors, fingerprint, first_commit, frozen_bytes, git, resolve, verify
 
 PLANNING_DIRECTORIES = {schema: DIRECTORIES[schema] for schema in ("inquiry@1", "event@1")}
 
@@ -125,15 +125,15 @@ class Store:
                     self.issues.append(("FAIL", f"{rid}: duplicate/reserved criterion ID"))
             if record["schema_version"] == "review@1":
                 self.issues.extend(("FAIL", f"{rid}: {x}") for x in review.consistency(record))
-            for res in record.get("resources", {}).values():
-                if res.get("path") == self.paths[rid]:
-                    self.issues.append(("FAIL", f"{rid}: self-dependent resource"))
-                if rid in self.committed and res.get("revision"):
-                    try:
+            try:
+                for res in descriptors(record, self.records):
+                    if res.get("path") == self.paths[rid]:
+                        self.issues.append(("FAIL", f"{rid}: self-dependent resource"))
+                    if rid in self.committed and res.get("revision"):
                         if not ancestor(self.root, res["revision"], first_commit(self.root, self.paths[rid])):
                             self.issues.append(("FAIL", f"{rid}: evidence does not precede its record"))
-                    except ContractError as exc:
-                        self.issues.append(("FAIL", str(exc)))
+            except ContractError as exc:
+                self.issues.append(("FAIL", f"{rid}: {exc}"))
 
     def consolidated(self, rid: str) -> bool:
         if rid not in self.committed:
@@ -383,8 +383,11 @@ class Store:
                     elif criterion["assessment"] == "met" and decision["disposition"] not in ("adopt", "narrow", "retain"):
                         checks.append(("NOT_VERIFIED", f"{decision_id}: decision retains uncertainty"))
         else:
-            for value in record.get("resources", {}).values():
-                checks.append(verify(self.root, value))
+            try:
+                for value in descriptors(record, self.records):
+                    checks.append(verify(self.root, value))
+            except ContractError as exc:
+                checks.append(("FAIL", str(exc)))
         state = "CURRENT"
         if rid not in self.committed or (record["schema_version"] in ("decision@1", "release@1") and not self.consolidated(rid)):
             state = "CANDIDATE"

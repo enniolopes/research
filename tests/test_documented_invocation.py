@@ -77,6 +77,26 @@ class DocumentedInvocationTests(unittest.TestCase):
                     self.assertEqual("REQUESTED DOCUMENT" in result.stdout, not denied)
                     self.assertEqual(report["status"], "partial" if denied else "complete")
 
+    def test_other_runtime_examples_start_with_only_python_available(self):
+        sources = [SKILL.parent / "research-graph/SKILL.md"] + [
+            SKILL / "reference" / name for name in
+            ("supervision.md", "execution-spec.md", "capability-policy.md")]
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "python").symlink_to(sys.executable)
+            env = {**os.environ, "PATH": tmp, "RESEARCH_MAP_DIR": str(SKILL),
+                   "RESEARCH_GRAPH_DIR": str(SKILL.parent / "research-graph")}
+            for source in sources:
+                commands = [line for line in source.read_text().splitlines()
+                            if re.match(r'^(?:python3|"\$\{RESEARCH_PYTHON\}") ', line)]
+                self.assertTrue(commands, source)
+                for command in commands:
+                    with self.subTest(source=source.name, command=command):
+                        result = subprocess.run(
+                            ["/bin/sh", "-c", self.probe() + "\n" + command + " --help"],
+                            cwd=tmp, env=env, text=True, capture_output=True)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("usage:", result.stdout.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from contracts import ContractError, load
+from contracts import ContractError
 from git_integrity import unchanged_history
 
 
@@ -69,13 +69,22 @@ def resource(root: Path, kind: str, logical_id: str, path: str, revision: str | 
 
 def resolve(ref, owner: dict, records: dict) -> dict:
     if isinstance(ref, str):
-        result = owner.get("resources", {}).get(ref)
+        inventory, resource_id = owner.get("resources", {}), ref
     else:
         foreign = records.get(ref["record_id"])
-        result = foreign.get("resources", {}).get(ref["resource_id"]) if foreign else None
+        inventory = foreign.get("resources", {}) if foreign else {}
+        resource_id = ref["resource_id"]
+    result = inventory.get(resource_id) if isinstance(inventory, dict) else None
     if result is None:
         raise ContractError(f"unresolved resource: {ref}")
     return result
+
+
+def descriptors(owner: dict, records: dict):
+    """Read descriptor inventories or resolve event reference arrays in their owner context."""
+    inventory = owner.get("resources", {})
+    for ref in inventory:
+        yield resolve(ref, owner, records)
 
 
 def verify(root: Path, value: dict) -> tuple[str, str]:

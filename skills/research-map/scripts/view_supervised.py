@@ -9,7 +9,7 @@ import re
 import view_native
 from contracts import ContractError, DIRECTORIES, digest, inquiry_step_binding, loads, validate
 from events import RecoveryRequired, inquiry_execution
-from resources import applicability, fingerprint, resolve, safe_path
+from resources import applicability, descriptors, fingerprint, resolve, safe_path
 from supervision_state import PLANNING_DIRECTORIES, Store, planning_record
 
 
@@ -116,7 +116,7 @@ def _watch_record(reader, root, record, records, controlled):
             path = safe_path(root, criterion["source"]["ref"].split("#", 1)[0])
             if not reader.permits(path) or path not in reader.watch_dir(path.parent, escape(path.name)) or not path.is_file():
                 raise PermissionError
-    for resource in record.get("resources", {}).values():
+    for resource in descriptors(record, records):
         if controlled and resource["kind"] == "result":
             # A public result descriptor alone cannot authorize its historical run inputs.
             raise PermissionError

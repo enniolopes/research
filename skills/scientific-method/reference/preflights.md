@@ -24,14 +24,14 @@ The frozen primary test alone may decide the hypothesis. Prospectively named sen
 
 ## CHANGE_PLAN
 
-A post-freeze idea has one durable destination:
+Choose and record one disposition for the intended next action. The same post-freeze idea can motivate different actions:
 
-- `SPECIFICATION` — already admitted prospectively, same estimand;
-- `EXPLORATORY` — result-driven or hypothesis-generating;
-- `DEFERRED` — retained outside current work with an entry condition;
-- `REOPEN` — changes confirmatory commitment; append a decision and create new freezes.
+- `SPECIFICATION` — an already-prospective, scientifically defensible alternative preserving the same estimand. Point to the frozen `T<n>` or specification dimension; if executed, record a specification run.
+- `EXPLORATORY` — result-driven or hypothesis-generating. If executed, record an exploratory run manifest; if retained without execution, write the idea to `Deferred`.
+- `DEFERRED` — retained outside current work. Write it to the map with its entry condition.
+- `REOPEN` — changes confirmatory commitment. Append a decision and create new freezes.
 
-Classification that exists only in conversation is not state. A later reopen governs later work; it never rewrites an earlier run.
+Record the destination before completing CHANGE_PLAN. Classification that exists only in conversation is not state. Exploratory work and later reopening never rewrite earlier confirmatory history.
 
 ## CLAIM
 

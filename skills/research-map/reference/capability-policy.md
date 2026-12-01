@@ -59,11 +59,11 @@ UNDECLARED
 INVALID
 ```
 
-For debugging or preflight use:
+For debugging or preflight, resolve `RESEARCH_MAP_DIR` and `RESEARCH_PYTHON` using [runtime invocation](../SKILL.md#runtime-invocation):
 
 ```bash
-python3 <installed research-map>/scripts/policy.py validate --root .
-python3 <installed research-map>/scripts/policy.py check data/raw/patients.csv model_egress --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/policy.py" validate --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/policy.py" check data/raw/patients.csv model_egress --root .
 ```
 
 `DENY` and `UNDECLARED` return nonzero. `INVALID` means the policy or requested path/capability is malformed.

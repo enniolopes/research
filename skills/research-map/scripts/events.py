@@ -1,7 +1,6 @@
 """Cooperative, crash-visible journals outside the execution work tree."""
 from __future__ import annotations
 
-import json
 import os
 import socket
 from datetime import datetime, timezone

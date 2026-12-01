@@ -75,7 +75,7 @@ In Claude Code, use:
 
 For a review kept in its own directory, save the current assessment as `RESEARCH-REVIEW.md` with explicit conclusion and next-action headings. Opening that directory and requesting status then resumes the review. See the [external review procedure](skills/scientific-method/reference/external-review.md).
 
-The Markdown status view opens with a table showing which sources the query could inspect, recorded claims and uncertainty when indexed, available reviews, and the next action. After a native study reaches analysis, the view lists permitted Phase 7 reports by path and version. A report with a manuscript fingerprint can be compared with the visible manuscript files. Inspect the report to determine which claims the reviewer examined. In a supervised inquiry a change to its evidence can replace the proposed action with a request to reassess. Follow the source selectors below the table to read the decision in context. A complete query describes the coverage of the read. Whether the design warrants the conclusion still requires scientific judgment.
+The status view shows what it could inspect, the recorded conclusion, uncertainty, reviews and next action. Follow its source pointers to inspect the reasoning and report any coverage limits. A complete query does not establish that the scientific conclusion is valid.
 
 Replace the manuscript path with your file. Third-party or historical papers can also be reviewed without inventing a new protocol or execution history.
 
@@ -101,13 +101,7 @@ In Claude Code, if you want only Explorer, add the marketplace and install `expl
 
 ## Develop the plugin
 
-The runtime uses the Python standard library. From a checkout of **this repository**, run:
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-Start with [AGENTS.md](AGENTS.md) for maintenance constraints and verification commands, and [architecture](docs/architecture.md) for ownership and change boundaries. The [runtime CLI](skills/research-map/scripts/research.py) is the code entry point; [CI](.github/workflows/test.yml) runs compilation, regression tests and metadata checks on Python 3.10 and 3.12.
+The runtime uses the Python standard library. Start with [AGENTS.md](AGENTS.md) for maintenance constraints and verification commands, and [architecture](docs/architecture.md) for ownership and change boundaries. The [runtime CLI](skills/research-map/scripts/research.py) is the code entry point; [CI](.github/workflows/test.yml) runs compilation, regression tests and metadata checks on Python 3.10 and 3.12.
 
 To evaluate improvements to Research, use the [study-view evaluation protocol and offline calculator](docs/study-view-pilot.md#calculate-the-decision). It reports critical errors, paired differences between conditions, uncertainty and the cost of maintaining the records.
 

@@ -107,6 +107,43 @@ class SupervisionTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_event_resource_references_validate_and_verify(self):
+        review_record = self.create_review()
+        for refs in ([], [{"record_id": review_record["id"], "resource_id": "RES-SOURCE"}]):
+            with self.subTest(resources=refs):
+                record = events.event(self.project, str(uuid4()), "EXPOSURE_RECORDED", "H1", resources=refs)
+                self.assertEqual(contracts.check(record, contracts.SCHEMAS["event@1"]), [])
+                try:
+                    contracts.validate(record)
+                    write(self.root, f".research/events/{record['id']}.json", record)
+                    commit(self.root)
+                    store = state.Store(self.root)
+                    actual, checks = store.state(record["id"])
+                except AttributeError as exc:
+                    self.fail(f"Schema-valid event resource references must not crash: {exc}")
+                self.assertEqual(store.issues, [])
+                self.assertEqual(actual, "CURRENT", checks)
+                self.assertEqual(len(checks), len(refs))
+                self.assertTrue(all(status == "PASS" for status, _ in checks))
+
+    def test_event_unresolved_resource_references_fail_structurally(self):
+        empty = events.event(self.project, str(uuid4()), "EXPOSURE_RECORDED", "H1", resources=[])
+        write(self.root, f".research/events/{empty['id']}.json", empty)
+        for ref in ("RES-MISSING", {"record_id": "REVIEW-99", "resource_id": "RES-MISSING"},
+                    {"record_id": empty["id"], "resource_id": "RES-MISSING"}):
+            with self.subTest(reference=ref):
+                record = events.event(self.project, str(uuid4()), "EXPOSURE_RECORDED", "H1", resources=[ref])
+                write(self.root, f".research/events/{record['id']}.json", record)
+                commit(self.root)
+                try:
+                    store = state.Store(self.root)
+                    actual, checks = store.state(record["id"])
+                except AttributeError as exc:
+                    self.fail(f"Unresolved references need structured diagnostics: {exc}")
+                self.assertEqual(actual, "STALE")
+                self.assertTrue(any(status == "FAIL" and "unresolved resource" in why for status, why in checks))
+                self.assertTrue(any(status == "FAIL" and "unresolved resource" in why for status, why in store.issues))
+
     def request(self, action, target="C1", record=None):
         payload = {"schema_version": "action@1", "operation_id": str(uuid4()), "project_id": self.project,
                    "core_version": contracts.CORE_VERSION, "rules_sha256": contracts.RULES_SHA256,

@@ -185,12 +185,18 @@ Python-name fallback and unavailable interpreters, paths with spaces, selection 
 the requested document beside another study, and denied model egress. Existing
 document-view tests cover linked versus unlinked impact and restricted material.
 The focused invocation, instruction-topology and document-view checks passed;
-the full suite now contains 217 tests. The separate instruction review found an
+the full suite at that instruction-only checkpoint contained 217 tests. The separate instruction review found an
 invalid policy fixture in the new test; it was corrected to validate both allowed
 and denied policies before checking visibility, and the finding was closed.
 
-The runtime, policy rules, frozen participant outputs and scientific scores are
-unchanged. These checks test the published commands and existing query contracts;
+The subsequent pre-merge review also repaired nested-policy origin filtering,
+event resource-reference handling and occurrence identity in the decision graph.
+It extended interpreter selection to the remaining published runtime examples and
+consolidated duplicated procedures into their owning references. These repairs
+preserve policy rules, published schemas, frozen participant outputs and scientific
+scores. Their regression tests exercise mechanical contracts, not participant outcomes.
+
+These checks test the published commands and query contracts;
 they do not demonstrate that a native agent always follows the new instructions,
 that its elapsed time falls, or that scientific efficacy improves. No further
 participant collection was performed for this instruction correction.

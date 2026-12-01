@@ -8,8 +8,9 @@ from resources import resolve
 
 
 def key(project, value):
-    return digest({"project_id": project, "kind": value["kind"], "logical_id": value["logical_id"],
-                   "revision": value.get("revision", value.get("version_label")), "path": value.get("path", value.get("source_uri"))})
+    identity = {field: value.get(field) for field in
+                ("kind", "logical_id", "path", "revision", "sha256", "locator", "source_uri", "version_label")}
+    return digest({"project_id": project, **identity})
 
 
 def build(store):
