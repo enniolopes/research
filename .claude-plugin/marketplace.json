@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "research",
-      "source": ".",
+      "source": "./",
       "version": "0.12.0",
       "strict": false,
       "description": "Epistemic control for empirical research with prospective scientific/executable commitments, bounded semantic assessments, capability policy, append-only provenance and adversarial review."
