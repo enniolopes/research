@@ -8,6 +8,9 @@ import validate_all
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "sources":
+        import sources_cli
+        return sources_cli.main(argv[1:])
     if argv and argv[0] == "supervise":
         return supervise.main(argv[1:])
     if argv and argv[0] == "validate":
@@ -15,7 +18,7 @@ def main(argv=None):
     if argv and argv[0] == "view":
         import view
         return view.main(argv[1:])
-    print("Usage: research.py supervise <command> [options] | validate [options] | view <query> [options]", file=sys.stderr)
+    print("Usage: research.py supervise <command> [options] | validate [options] | view <query> [options] | sources <command> [options]", file=sys.stderr)
     return 2
 
 

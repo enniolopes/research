@@ -133,6 +133,10 @@ def select(entries, operation, target):
         # A review can address the whole manuscript without supporting each of its claims.
         context = {ref for e in entries if e["selector"] in scope for ref in e.get("context", [])}
         scope.update(context)
+    if operation == "impact":
+        # Source-use context preserves other support; it is not downstream impact.
+        scope.update(ref for e in entries if e['selector'] in scope and e['kind'] == 'source_target'
+                     for ref in e.get('context', []))
     return "complete", [selected, *(e for e in entries if e is not selected and e["selector"] in scope)]
 
 
@@ -233,11 +237,16 @@ def query(args):
                         break
                 else:
                     reader.partial("No recorded study or review located. For a manuscript use --document.")
+            if getattr(args, 'sources', None):
+                import view_sources
+                entries.extend(view_sources.collect(reader, root, entries, library=args.sources))
             if args.target and (args.operation == "impact" or args.target.startswith("study-file:")):
                 if not any(args.target == e["selector"] or args.target in e.get("aliases", []) for e in entries):
                     if item := explicit_source(reader, root, args.target, entries):
                         entries.append(item)
         status, items = select(entries, args.operation, args.target)
+        if getattr(args, 'sources', None):
+            view_sources.note_limits(reader, items, library=args.sources)
         if checking and status == "complete" and reader.input_versions:
             inputs = view_native.committed_inputs(reader, root, items, reader.captured_revision(root))
             reader.observe_input_checks(inputs)
@@ -496,6 +505,7 @@ def main(argv=None):
     inputs.add_argument("--root", type=Path)
     inputs.add_argument("--document", type=Path)
     parser.add_argument("--review", type=Path)
+    parser.add_argument("--sources", metavar="LIBRARY", help="Include declared source uses in explain/impact (opt-in).")
     parser.add_argument("--check-inputs", choices=("committed",),
                         help="Compare visible native run inputs with their committed versions for this explanation.")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
@@ -507,6 +517,8 @@ def main(argv=None):
         parser.error("--check-inputs requires explain with --root")
     if args.review and not args.document:
         parser.error("--review requires --document")
+    if args.sources and (args.operation == 'status' or args.root is None):
+        parser.error('--sources requires explain or impact with --root')
     for name in ("root", "document", "review"):
         path = getattr(args, name)
         if path is not None:

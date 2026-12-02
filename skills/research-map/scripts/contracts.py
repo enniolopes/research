@@ -202,6 +202,68 @@ SCHEMAS["inquiry@1"] = obj({
     }, {"confirmatory": CONFIRMATORY_STEP})]},
     "observation": {"oneOf": [{"type": "null"}, obj({"text": S, "resource_ref": REF})]},
 })
+# Optional source-library records do not alter the supervision rules fingerprint.
+SOURCE_ID = string(r"^SRC-[A-Za-z0-9_-]+$")
+SOURCE_FILE = obj({"path": S, "sha256": SHA})
+SOURCE_PAGE = obj({"index": {"type": "integer", "minimum": 0},
+                   "status": string(enum=["processed", "unprocessed", "failed"]),
+                   "width": {"type": "integer", "minimum": 0},
+                   "height": {"type": "integer", "minimum": 0}}, {"label": S})
+SOURCE_PASSAGE = obj({"id": string(r"^[A-Za-z0-9_-]+$"),
+                      "page": {"type": "integer", "minimum": 0},
+                      "kind": string(enum=["text", "equation", "table", "figure"]),
+                      "generated": {"type": "boolean"}},
+                     {"text": S, "bbox": array({"type": "integer", "minimum": 0}, 4),
+                      "section": S, "context": S, "assets": array(SOURCE_FILE)})
+SCHEMAS["source@1"] = obj({"schema_version": string(enum=["source@1"]),
+    "source_id": SOURCE_ID, "document_sha256": SHA, "original_path": S, "archive_path": S},
+    {"bibliography": obj({"path": S, "key": S}), "source_uri": S})
+SCHEMAS["source-extraction@1"] = obj({
+    "schema_version": string(enum=["source-extraction@1"]), "source_id": SOURCE_ID,
+    "document_sha256": SHA, "producer": obj({"name": S, "version": S, "configuration": {"type": "object"}}),
+    "pages": array(SOURCE_PAGE, 1), "passages": array(SOURCE_PASSAGE), "limitations": array(S)},
+    {"imported_from": SOURCE_FILE})
+SCHEMAS["source-use@1"] = obj({"schema_version": string(enum=["source-use@1"]),
+    "passage": S, "document": SOURCE_FILE, "retained_document": SOURCE_FILE, "locator": S, "excerpt": S,
+    "relation": string(enum=["supports", "contradicts", "qualifies"]),
+    "inspection": obj({"observer": S, "method": S, "basis": string(enum=["reported"])}),
+    "limits": array(S)})
+SCHEMAS["source-correction@1"] = obj({"schema_version": string(enum=["source-correction@1"]),
+    "source_id": SOURCE_ID, "affected_asset_sha256": SHA, "passages": array(S),
+    "notice": SOURCE_FILE, "reason": S})
+
+# Version 2 adds typed elements without changing retained version-1 identities.
+SOURCE_LOCAL_ID = string(r"^[A-Za-z0-9_-]+$")
+SOURCE_CELL = obj({"row": {"type": "integer", "minimum": 0},
+                   "column": {"type": "integer", "minimum": 0}, "text": S,
+                   "role": string(enum=["data", "column_header", "row_header"])},
+                  {"row_span": {"type": "integer", "minimum": 1},
+                   "column_span": {"type": "integer", "minimum": 1}, "unit": S})
+SOURCE_PASSAGE_V2 = obj(
+    {**{k: SOURCE_PASSAGE["properties"][k] for k in SOURCE_PASSAGE["required"]},
+     "representation": obj({"kind": string(enum=["original_region", "extracted_text", "ocr",
+         "transformation", "generated_description", "translation", "manual_correction"])},
+         {"derived_from": array(SOURCE_LOCAL_ID)})},
+    {**{k: v for k, v in SOURCE_PASSAGE["properties"].items() if k not in SOURCE_PASSAGE["required"]},
+     "equation": obj({"format": string(enum=["latex", "mathml", "plain"]), "value": S}),
+     "table": obj({"rows": {"type": "integer", "minimum": 1},
+                   "columns": {"type": "integer", "minimum": 1}, "cells": array(SOURCE_CELL, 1)}),
+     "context_refs": array(obj({"role": string(enum=["caption", "definition", "assumption", "neighbor", "header", "unit"]),
+                                "passage_id": SOURCE_LOCAL_ID}))})
+SCHEMAS["source-extraction@2"] = obj({
+    **{k: SCHEMAS["source-extraction@1"]["properties"][k]
+       for k in SCHEMAS["source-extraction@1"]["required"]},
+    "schema_version": string(enum=["source-extraction@2"]), "passages": array(SOURCE_PASSAGE_V2)},
+    {"imported_from": SOURCE_FILE})
+
+SOURCE_ENDPOINT = obj({"source_id": SOURCE_ID, "document_sha256": SHA})
+SCHEMAS["source-relation@1"] = obj({
+    "schema_version": string(enum=["source-relation@1"]),
+    "kind": string(enum=["same_work", "version_of", "same_study", "shares_data"]),
+    "left": SOURCE_ENDPOINT, "right": SOURCE_ENDPOINT, "basis": array(S, 1),
+    "inspection": obj({"observer": S, "method": S, "basis": string(enum=["reported"])}),
+    "limits": array(S)})
+
 DIRECTORIES = {"references@1": "references", "decision@1": "decisions", "review@1": "reviews",
                "event@1": "events", "release@1": "releases", "inquiry@1": "inquiries"}
 
@@ -283,7 +345,7 @@ def validate(data: dict) -> None:
     target = data.get("target")
     if isinstance(target, dict) and "binding" in target:
         binding_errors(target, errors)
-    for route in data.get("basis", {}).get("routes", []):
+    for route in (data.get("basis", {}).get("routes", []) if version == "decision@1" else []):
         for binding in route.get("all_of", []):
             binding_errors(binding, errors)
     if version == "review@1" and "action_criteria" in data.get("extensions", {}):
