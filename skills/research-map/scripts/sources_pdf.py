@@ -17,6 +17,44 @@ MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
 
+def _parse_layout(raw):
+    """Recover literal XML-incompatible word characters, never XML structure."""
+    try:
+        return ET.fromstring(raw), {}
+    except LookupError as exc:
+        raise ValueError('Invalid Poppler layout XML') from exc
+    except ET.ParseError:
+        pass
+    incompatible = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
+    # Skip comments, CDATA and processing instructions as whole tokens so a
+    # word-looking string inside them cannot authorize a repair.
+    words = re.compile(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<word\b[^<>]*>([^<>]*)</word>', re.S)
+    counts = []
+    def replace(match):
+        text = match.group(1)
+        if text is None:
+            return match.group()
+        repaired, count = incompatible.subn('\ufffd', text)
+        counts.append(count)
+        start, end = match.span(1)
+        return match.group()[:start - match.start()] + repaired + match.group()[end - match.start():]
+    try:
+        text = raw.decode('utf-8')
+        encoding = re.match(r'''\ufeff?<\?xml\s+[^?]*\bencoding\s*=\s*(['"])([^'"]+)\1''', text)
+        if encoding and encoding[2].lower() != 'utf-8':
+            raise ValueError('Recovery requires UTF-8 XML')
+        if re.search(r'''<!DOCTYPE\b(?:[^>"']|"[^"]*"|'[^']*')*\[''', text):
+            raise ValueError('Internal DTD recovery is unsupported')
+        repaired = words.sub(replace, text)
+        tree = ET.fromstring(repaired)
+        nodes = [node for node in tree.iter() if node.tag.rsplit('}', 1)[-1] == 'word']
+        if not any(counts) or len(nodes) != len(counts):
+            raise ValueError('Unsupported Poppler word layout')
+    except (ET.ParseError, UnicodeError, ValueError) as exc:
+        raise ValueError('Invalid Poppler layout XML') from exc
+    return tree, {node: count for node, count in zip(nodes, counts) if count}
+
+
 def _hash(path):
     digest = hashlib.sha256()
     with path.open('rb') as stream:
@@ -96,7 +134,7 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
             raise ValueError('Poppler did not report supported per-page rotations')
         _, version = _run([commands['pdftotext'], '-v'], work, deadline)
         xml, _ = _run([commands['pdftotext'], '-f', '1', '-l', str(selected), '-bbox-layout', str(pdf), '-'], work, deadline)
-        tree = ET.fromstring(xml)
+        tree, replacements = _parse_layout(xml)
         elements = [node for node in tree.iter() if node.tag.rsplit('}', 1)[-1] == 'page']
         if len(elements) != selected:
             raise ValueError('Poppler page count mismatch')
@@ -105,12 +143,16 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
                        'Text order, tables and equations are not semantically verified; OCR is unavailable.',
                        'Rendering is rasterized at a maximum dimension of 1600 pixels.']
         for index, page in enumerate(elements):
+            replaced = sum(replacements.get(node, 0) for node in page.iter())
+            if replaced:
+                limitations.append(f'Page {index + 1}: replaced {replaced} XML-incompatible characters with U+FFFD; inspect the original page image.')
             width = _mp(page.attrib['width']); height = _mp(page.attrib['height'])
             # bbox-layout retains unrotated page dimensions but rotates text boxes.
             # Match the displayed page using metadata, without raster ratio rounding.
             if rotations[index] % 180:
                 width, height = height, width
             pages.append({'index': index, 'status': 'processed', 'width': width, 'height': height})
+            page_start = len(passages)
             text_count = 0
             for block in page.iter():
                 if block.tag.rsplit('}', 1)[-1] != 'block':
@@ -125,7 +167,8 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
                     continue
                 bbox = [_mp(block.attrib[key]) for key in ('xMin', 'yMin', 'xMax', 'yMax')]
                 passages.append({'id': f'p{len(passages)+1}', 'page': index, 'kind': 'text', 'text': text,
-                                 'bbox': bbox, 'generated': False})
+                                 'bbox': bbox, 'generated': False,
+                                 'representation': {'kind': 'extracted_text'}})
                 text_count += 1
             if not text_count:
                 limitations.append(f'Page {index + 1}: no extractable text; OCR unavailable.')
@@ -136,8 +179,12 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
             if not rendered.is_file():
                 raise ValueError('Poppler did not produce expected page image')
             images.append(rendered)
-            passages.append({'id': f'p{len(passages)+1}', 'page': index, 'kind': 'figure',
+            image_id = f'p{len(passages)+1}'
+            for passage in passages[page_start:]:
+                passage['context_refs'] = [{'role': 'neighbor', 'passage_id': image_id}]
+            passages.append({'id': image_id, 'page': index, 'kind': 'figure',
                              'bbox': [0, 0, width, height], 'generated': False,
+                             'representation': {'kind': 'original_region'},
                              'assets': [{'path': 'assets/' + rendered.name, 'sha256': _hash(rendered)}]})
         for index in range(selected, total):
             pages.append({'index': index, 'status': 'unprocessed', 'width': 0, 'height': 0})
@@ -149,8 +196,9 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
         assets = output_dir / 'assets'; assets.mkdir()
         for rendered in images:
             shutil.copyfile(rendered, assets / rendered.name)
-        return {'schema_version': 'source-extraction@1', 'source_id': source_id,
+        return {'schema_version': 'source-extraction@2', 'source_id': source_id,
                 'document_sha256': document_sha256,
                 'producer': {'name': 'poppler', 'version': version.decode('utf-8', 'replace').splitlines()[0],
-                             'configuration': {'max_pages': max_pages, 'render_max_pixels': 1600}},
+                             'configuration': {'max_pages': max_pages, 'render_max_pixels': 1600,
+                                               'xml_text_replacement': 'U+FFFD in word text only'}},
                 'pages': pages, 'passages': passages, 'limitations': limitations}
