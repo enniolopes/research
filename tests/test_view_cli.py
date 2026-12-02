@@ -116,6 +116,70 @@ class ViewCliTests(unittest.TestCase):
             self.assertEqual([e["label"] for e in traced["entries"] if e["kind"] == "finding"], ["D-1"])
             self.assertFalse(query("impact", citation["selector"])["entries"])
 
+    def test_planning_origins_follow_root_and_nested_policy(self):
+        for policy_scope in ("root", "nested"):
+            for protocol_name in ("protocol.md", "nested/protocol.md"):
+                with self.subTest(policy=policy_scope, protocol=protocol_name), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    (root / "nested").mkdir()
+                    (root / "RESEARCH.map").write_text(
+                        f"## Layout\n- protocol: {protocol_name}\n"
+                        f"## Question\nTiming? → `{protocol_name}#question`\n"
+                        "## Gates\n| 5 Analysis | pending |\n")
+                    (root / protocol_name).write_text(
+                        "## Question\nPRIVATE-CANARY copied from `nested/private.csv`.\n")
+                    (root / "nested/private.csv").write_text("UNREAD-DATA\n")
+                    policy_root = root if policy_scope == "root" else root / "nested"
+                    policy_path = policy_root / ".research/policy.json"
+                    policy_path.parent.mkdir()
+                    public = ["RESEARCH.map", protocol_name] if policy_scope == "root" else ["protocol.md"]
+                    private = "nested/private.csv" if policy_scope == "root" else "private.csv"
+                    rules = {"version": 1,
+                             "resources": [{"match": name, "class": "public"} for name in public]
+                                          + [{"match": private, "class": "restricted"}],
+                             "rules": {"public": {"model_egress": True, "network_egress": False},
+                                       "restricted": {"model_egress": False, "network_egress": False}}}
+                    policy_path.write_text(json.dumps(rules))
+                    for audience in ("model", "local"):
+                        answer = self.invoke("status", "--root", root, "--audience", audience, "--format", "json")
+                        self.assertEqual(answer.returncode, 0, answer.stderr)
+                        report = json.loads(answer.stdout)
+                        if audience == "model":
+                            self.assertNotIn("PRIVATE-CANARY", answer.stdout)
+                            self.assertEqual(report["status"], "partial")
+                        else:
+                            self.assertIn("PRIVATE-CANARY", answer.stdout)
+                        self.assertNotIn("UNREAD-DATA", answer.stdout)
+                    rules["rules"]["restricted"]["model_egress"] = True
+                    policy_path.write_text(json.dumps(rules))
+                    allowed = self.invoke("status", "--root", root, "--audience", "model", "--format", "json")
+                    self.assertEqual(allowed.returncode, 0, allowed.stderr)
+                    self.assertIn("PRIVATE-CANARY", allowed.stdout)
+
+    def test_nested_decision_origin_is_checked_before_deriving_public_citations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "RESEARCH.map").write_text(
+                "## Layout\n- decisions: decisions.md\n## Gates\n| 5 Analysis | pending |\n")
+            (root / "decisions.md").write_text(
+                "### D-1 · Withheld\nRationale: PRIVATE-CANARY from `public.md` and `nested/private.csv`.\n"
+                "### D-2 · Allowed\nRationale: Keep `allowed.md`.\n")
+            (root / "nested/.research").mkdir(parents=True)
+            (root / "nested/.research/policy.json").write_text(json.dumps({
+                "version": 1, "resources": [{"match": "private.csv", "class": "restricted"}],
+                "rules": {"restricted": {"model_egress": False, "network_egress": False}}}))
+            answer = self.invoke("status", "--root", root, "--audience", "model", "--format", "json")
+            self.assertEqual(answer.returncode, 0, answer.stderr)
+            self.assertEqual(json.loads(answer.stdout)["status"], "partial")
+            for hidden in ("PRIVATE-CANARY", "public.md", "private.csv", "D-1"):
+                self.assertNotIn(hidden, answer.stdout)
+            self.assertIn("D-2", answer.stdout)
+            self.assertIn("allowed.md", answer.stdout)
+            citation = self.invoke("explain", "public.md", "--root", root,
+                                   "--audience", "model", "--format", "json")
+            self.assertEqual(citation.returncode, 0, citation.stderr)
+            self.assertFalse(json.loads(citation.stdout)["entries"])
+
     def test_standalone_document_in_two_processes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

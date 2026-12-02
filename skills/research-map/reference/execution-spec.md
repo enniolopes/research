@@ -34,11 +34,11 @@ Paths are exact repository-relative paths. Outputs must be non-empty and cannot 
 
 ## Local runner
 
-For executions that opt into this contract:
+For executions that opt into this contract, resolve `RESEARCH_MAP_DIR` and `RESEARCH_PYTHON` using [runtime invocation](../SKILL.md#runtime-invocation):
 
 ```bash
-python3 <installed research-map>/scripts/execute.py validate --root .
-python3 <installed research-map>/scripts/execute.py run EXEC-1 --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/execute.py" validate --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/execute.py" run EXEC-1 --root .
 ```
 
 The local backend requires a completely clean Git work tree, including no untracked files. It then:

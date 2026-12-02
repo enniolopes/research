@@ -337,7 +337,8 @@ def validate(data: dict) -> None:
         errors.append("rules fingerprint does not match this core; inspect migration")
     if errors:
         raise ContractError("; ".join(errors))
-    for value in data.get("resources", {}).values():
+    inventory = data.get("resources", {})
+    for value in inventory.values() if isinstance(inventory, dict) else ():
         if value.get("kind") == "source" and not (value.get("source_uri") and value.get("retrieved_at")):
             errors.append("source snapshot requires source_uri and retrieved_at")
     for binding in data.get("bindings", []) + data.get("dependencies", []):

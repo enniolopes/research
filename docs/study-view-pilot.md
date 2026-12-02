@@ -157,4 +157,10 @@ A claim of better decisions still requires a prospectively designed comparison o
 
 ## Human use
 
+The separate [native with/without Research comparison](native-value-pilot.md)
+completed twelve native Codex attempts on six synthetic development cases. Both
+conditions passed all six tasks; no incremental scientific benefit was observed.
+Its corrected delivery, behavioral findings and post-exposure limitations are
+reported separately. It neither fills the M5 gaps nor measures human benefit.
+
 Evaluate researcher benefit in a separate comparison. Have researchers make and justify revision decisions on reserved cases, counterbalancing condition and order so each person sees a study only once. Score their decisions with the frozen rubric and record active minutes, requests for clarification and record-maintenance effort. Report these outcomes separately from agent performance and from expert ratings of agent answers.

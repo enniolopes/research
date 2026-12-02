@@ -4,7 +4,7 @@ Conduct an empirical study from question to manuscript in Claude Code or Codex C
 
 ## Start a study
 
-Use Git, Python 3.10+ and either Claude Code or a Codex CLI with `codex plugin marketplace add`. Work in a Git repository for **your study**, separate from this plugin's source repository. For a new study, run in a terminal:
+You can open the installed skill to discuss a question before creating any study files. To keep a study across sessions, use Git, Python 3.10+ and either Claude Code or a Codex CLI with `codex plugin marketplace add`. Work in a repository for **your study**, separate from this plugin's source repository. To prepare one in a terminal:
 
 ```sh
 mkdir my-study
@@ -21,7 +21,7 @@ codex plugin marketplace add enniolopes/research
 codex plugin add research@research
 ```
 
-Run `codex` in the study directory. Select the installed `research:scientific-method` skill from the skills menu or name it in the prompt:
+Run `codex` in the study directory. Select the installed `research:scientific-method` skill from the skills menu or enter `$research:scientific-method` by itself. You can also supply a question directly:
 
 ```text
 Use $research:scientific-method to start a study. Is travel time to school associated with absenteeism?
@@ -40,7 +40,7 @@ Open Claude Code in that directory. Add the marketplace and install Research onc
 
 Complete the install dialog; choose user scope to use Research across your study repositories. If the install requests a reload, run `/reload-plugins`. Check that `/research:scientific-method` appears when you type `/`.
 
-Start with your own question. For example:
+Enter `/research:scientific-method` by itself, or start with your own question:
 
 ```text
 /research:scientific-method start Is travel time to school associated with absenteeism?
@@ -63,17 +63,19 @@ For example, ask “How do these interviewees describe access to the library?”
 
 ## Continue or review
 
-Open the same study repository in your host. In Claude Code, use:
+Opening the skill with no arguments checks the current study. If you already gave a question, Research uses it. In an empty study with no question, it asks what you want to investigate. In an existing study it takes the next routine step within the agreed goal and asks when a scientific choice needs your judgment. Use `status` for a read-only summary.
+
+In Claude Code, use:
 
 | What you want | Command |
 |---|---|
-| Continue the work | `/research:scientific-method` |
+| Start or continue with guidance | `/research:scientific-method` |
 | See the current conclusion, blockers and next action | `/research:scientific-method status` |
 | Review a manuscript | `/research:scientific-method review documents/paper.md` |
 
 For a review kept in its own directory, save the current assessment as `RESEARCH-REVIEW.md` with explicit conclusion and next-action headings. Opening that directory and requesting status then resumes the review. See the [external review procedure](skills/scientific-method/reference/external-review.md).
 
-The Markdown status view opens with a table showing which sources the query could inspect, recorded claims and uncertainty when indexed, available reviews, and the next action. After a native study reaches analysis, the view lists permitted Phase 7 reports by path and version. A report with a manuscript fingerprint can be compared with the visible manuscript files. Inspect the report to determine which claims the reviewer examined. In a supervised inquiry a change to its evidence can replace the proposed action with a request to reassess. Follow the source selectors below the table to read the decision in context. A complete query describes the coverage of the read. Whether the design warrants the conclusion still requires scientific judgment.
+The status view shows what it could inspect, the recorded conclusion, uncertainty, reviews and next action. Follow its source pointers to inspect the reasoning and report any coverage limits. A complete query does not establish that the scientific conclusion is valid.
 
 Replace the manuscript path with your file. Third-party or historical papers can also be reviewed without inventing a new protocol or execution history.
 
@@ -99,14 +101,10 @@ In Claude Code, if you want only Explorer, add the marketplace and install `expl
 
 ## Develop the plugin
 
-The runtime uses the Python standard library. From a checkout of **this repository**, run:
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-Start with [AGENTS.md](AGENTS.md) for maintenance constraints and verification commands, and [architecture](docs/architecture.md) for ownership and change boundaries. The [runtime CLI](skills/research-map/scripts/research.py) is the code entry point; [CI](.github/workflows/test.yml) runs compilation, regression tests and metadata checks on Python 3.10 and 3.12.
+The runtime uses the Python standard library. Start with [AGENTS.md](AGENTS.md) for maintenance constraints and verification commands, and [architecture](docs/architecture.md) for ownership and change boundaries. The [runtime CLI](skills/research-map/scripts/research.py) is the code entry point; [CI](.github/workflows/test.yml) runs compilation, regression tests and metadata checks on Python 3.10 and 3.12.
 
 To evaluate improvements to Research, use the [study-view evaluation protocol and offline calculator](docs/study-view-pilot.md#calculate-the-decision). It reports critical errors, paired differences between conditions, uncertainty and the cost of maintaining the records.
+
+The [native with/without Research development comparison](docs/native-value-pilot.md) found 6/6 successful revisions in both conditions on six explicit synthetic tasks. It observed no incremental scientific benefit on those tasks; it does not establish general equivalence or replace the M5 decision.
 
 License: [CC BY-NC 4.0](LICENSE).

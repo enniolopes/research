@@ -43,6 +43,39 @@ class SupervisedViewTests(unittest.TestCase):
         self.root = self.study.root
         self.reader = Reader()
 
+    def test_event_resource_arrays_are_inspected_before_projection(self):
+        review = self.study.create_review()
+        for refs in ([], [{"record_id": review["id"], "resource_id": "RES-SOURCE"}]):
+            event = fixtures.events.event(self.study.project, str(fixtures.uuid4()),
+                                          "EXPOSURE_RECORDED", "H1", resources=refs)
+            fixtures.write(self.root, f".research/events/{event['id']}.json", event)
+        fixtures.commit(self.root)
+        try:
+            entries = view_supervised.collect(self.reader, self.root)
+        except AttributeError as exc:
+            self.fail(f"Schema-valid event references must not crash the view: {exc}")
+        self.assertFalse(self.reader.pending)
+        self.assertTrue(any(e["kind"] == "review" for e in entries))
+
+        class RestrictedReader(Reader):
+            audience = "model"
+
+            def permits(inner, path):
+                return path != self.root / "source.txt"
+
+            def has_policy(inner, path):
+                return True
+
+        records = {review["id"]: review}
+        with self.assertRaises(PermissionError):
+            view_supervised._watch_record(RestrictedReader(), self.root, event, records, True)
+
+        event["resources"] = [{"record_id": "REVIEW-99", "resource_id": "RES-MISSING"}]
+        fixtures.write(self.root, f".research/events/{event['id']}.json", event)
+        reader = Reader()
+        view_supervised.collect(reader, self.root)
+        self.assertTrue(reader.pending)
+
     def test_justification_routes_and_versions_remain_explainable_after_drift(self):
         review = self.study.create_review()
         decision = self.study.decision(review)
