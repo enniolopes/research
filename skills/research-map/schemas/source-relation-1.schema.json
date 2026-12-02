@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "source-relation@1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "minLength": 1,
+      "enum": [
+        "source-relation@1"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "enum": [
+        "same_work",
+        "version_of",
+        "same_study",
+        "shares_data"
+      ]
+    },
+    "left": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^SRC-[A-Za-z0-9_-]+$"
+        },
+        "document_sha256": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "source_id",
+        "document_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "right": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^SRC-[A-Za-z0-9_-]+$"
+        },
+        "document_sha256": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "source_id",
+        "document_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "basis": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "inspection": {
+      "type": "object",
+      "properties": {
+        "observer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "basis": {
+          "type": "string",
+          "minLength": 1,
+          "enum": [
+            "reported"
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "observer",
+        "method",
+        "basis"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 0
+    },
+    "extensions": {
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "left",
+    "right",
+    "basis",
+    "inspection",
+    "limits"
+  ],
+  "additionalProperties": false
+}

@@ -47,6 +47,8 @@ A stale map never outranks current executable/source evidence. If map narrative 
 
 ## Study views
 
+For optional external literature registration, passage retrieval and recorded-use tracing, follow [the source-library procedure](reference/sources.md). It owns source commands and explicit library integration with explanation/impact views.
+
 From the study directory, use the installed dispatcher to inspect recorded material offline. In the commands below, set `RESEARCH_MAP_DIR` to the absolute parent directory of this installed `SKILL.md`. Resolve it from the skill path supplied by your host. In Claude Code you can use `RESEARCH_MAP_DIR="${CLAUDE_SKILL_DIR}"` while this skill is active. Keep the study as the working directory. For any output sent to a model, select `--audience model` in either format. Use `--audience local` for direct human inspection. Apply the study's [capability policy](reference/capability-policy.md) to sources and quoted material.
 
 Choose the input before querying:

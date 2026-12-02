@@ -92,6 +92,37 @@ class Reader:
         if message not in self.issues:
             self.issues.append(message)
 
+    def observe_private(self, path: Path, *, limit: int) -> bytes:
+        """Observe provenance before projecting it; never add raw hashes to _visible.
+
+        Callers must authorize the complete origin chain before exposing a derived
+        projection. This is consistency bookkeeping, not a host access sandbox.
+        """
+        path = Path(path).absolute()
+        if not _plain(path) or '.git' in path.parts:
+            raise PermissionError('Unsupported private observation')
+        try:
+            if not stat.S_ISREG(path.stat().st_mode):
+                raise PermissionError('Expected a regular file')
+            with path.open('rb') as stream:
+                raw = stream.read(limit + 1)
+            if len(raw) > limit:
+                raise ValueError('Observation byte limit exceeded')
+            self._remember_file(path, _digest(raw))
+            return raw
+        except OSError:
+            self._remember_file(path, _file_state(path))
+            raise
+
+    def members_private(self, path: Path, pattern: str) -> tuple[Path, ...]:
+        if '.git' in Path(path).parts or '..' in Path(pattern).parts or Path(pattern).is_absolute():
+            raise PermissionError('Unsupported private directory observation')
+        return self._watch_members(Path(path).absolute(), pattern)
+
+    def expose_projection(self, kind: str, identity: str, value) -> None:
+        """Publish only a caller-authorized projection to the snapshot identity."""
+        self._visible[(kind, identity)] = digest(value)
+
     def _remember_file(self, path: Path, value: str) -> None:
         if self._files.setdefault(path, value) != value:
             self._changed = True
@@ -141,7 +172,31 @@ class Reader:
         """Return governing roots for repository-relative source citations."""
         return tuple(root for root, _ in self._applicable_policies(Path(path).absolute()))
 
+    def source_library_root(self, path: Path) -> Path | None:
+        """Observe library boundaries privately, including absent markers."""
+        for parent in (Path(path).absolute(), *Path(path).absolute().parents):
+            try:
+                self.observe_private(parent / '.source-library', limit=1024)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            except (OSError, ValueError):
+                return parent  # An unreadable boundary cannot authorize raw reads.
+            return parent
+        return None
+
     def permits(self, path: Path) -> bool:
+        path = Path(path).absolute()
+        if not _plain(path) or '.git' in path.parts:
+            return False
+        if self.audience == 'model' and self.source_library_root(path) is not None:
+            return False  # Derivatives require a complete origin-aware projection.
+        return self.permits_source_projection(path)
+
+    def permits_source_projection(self, path: Path) -> bool:
+        """Policy gate only; source projections must first resolve every origin.
+
+        Generic read/watch operations deliberately use permits(), never this gate.
+        """
         path = Path(path).absolute()
         if not _plain(path) or ".git" in path.parts:
             return False
@@ -195,6 +250,8 @@ class Reader:
     def _can_traverse(self, path: Path) -> bool:
         """Retain a parent directory of explicitly allowed, nested documents."""
         if not _plain(path) or not path.is_dir() or ".git" in path.parts:
+            return False
+        if self.audience == 'model' and self.source_library_root(path) is not None:
             return False
         for root, data in self._applicable_policies(path / ".view-scope"):
             if data is None:
