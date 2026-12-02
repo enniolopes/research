@@ -112,3 +112,12 @@ class InstructionTopologyTests(unittest.TestCase):
             with self.subTest(plugin=plugin, marketplace=source):
                 self.assertIn(plugin, plugin_names)
                 self.assertEqual(source, marketplace["name"])
+
+    def test_marketplace_sources_are_relative_paths_or_objects(self):
+        # Marketplace sync treats a string not starting with "./" (e.g. ".") as an external source and skips the plugin.
+        import json
+        marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text())
+        for entry in marketplace["plugins"]:
+            with self.subTest(plugin=entry["name"]):
+                source = entry["source"]
+                self.assertTrue(source.startswith("./") if isinstance(source, str) else "source" in source, source)
