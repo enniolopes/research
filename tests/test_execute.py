@@ -178,6 +178,36 @@ class ExecutionSpecTests(unittest.TestCase):
         self.assertEqual(code, 3, outcome)
         self.assertEqual(outcome["status"], "NOT_ENFORCEABLE")
 
+    def test_local_runner_rejects_literal_arrow_extra_output(self):
+        script = self.root / "analysis/run.py"
+        script.write_text(script.read_text() +
+                          "p=Path('unexpected -> aggregates/out.txt'); p.parent.mkdir(); p.write_text('extra')\n")
+        self.write_spec()
+        self.commit_freeze()
+        code, outcome = execute.run_local(self.root, "EXEC-1")
+        self.assertEqual(code, 1, outcome)
+        self.assertEqual(outcome["extra"], ["unexpected -> aggregates/out.txt"])
+
+    def test_local_runner_preserves_literal_output_names(self):
+        names = ['aggregates/resultado-ç.txt', 'aggregates/a -> b.txt',
+                 'aggregates/"quoted".txt', 'aggregates/ spaced.txt ']
+        script = "from pathlib import Path\nPath('aggregates').mkdir()\n"
+        script += "\n".join(f"Path({name!r}).write_text('result')" for name in names)
+        (self.root / "analysis/run.py").write_text(script)
+        self.write_spec(outputs=names)
+        self.commit_freeze()
+        code, outcome = execute.run_local(self.root, "EXEC-1")
+        self.assertEqual(code, 0, outcome)
+        self.assertEqual(set(outcome["outputs"]), set(names))
+
+    def test_changed_paths_preserves_both_sides_of_real_renames(self):
+        old = 'data/old -> "ç".txt'
+        new = 'data/new name.txt '
+        (self.root / old).write_text('original')
+        self.commit_freeze()
+        git(self.root, 'mv', old, new)
+        self.assertEqual(execute.changed_paths(self.root), {old, new})
+
 
 if __name__ == "__main__":
     unittest.main()

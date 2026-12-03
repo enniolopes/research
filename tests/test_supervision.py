@@ -320,6 +320,66 @@ class SupervisionTests(unittest.TestCase):
             supervise.run(self.root, req)
         self.assertFalse((self.root / "aggregates/r1.txt").exists())
 
+    def test_run_rejects_literal_arrow_extra_output(self):
+        script = self.root / 'analysis/run.py'
+        script.write_text(script.read_text() +
+                          "p=Path('unexpected -> aggregates/r1.txt'); p.parent.mkdir(); p.write_text('extra')\n")
+        commit(self.root)
+        req = self.request('FIT_CONFIRMATORY', 'H1')
+        self.assertEqual(supervise.propose(self.root, req)['disposition'], 'ALLOW')
+        result = supervise.run(self.root, req)
+        self.assertEqual(result['disposition'], 'BLOCK', result)
+        self.assertEqual(result['effect'], 'executed')
+        saved = contracts.load(events.runtime(self.root) / req['operation_id'] / 'operation.json')
+        self.assertEqual(saved['result']['disposition'], 'BLOCK')
+
+    def test_run_accepts_unicode_output(self):
+        spec = contracts.load(self.root / '.research/executions/EXEC-1.json')
+        spec.update(id='EXEC-2', outputs=['aggregates/resultado-ç.txt'])
+        write(self.root, '.research/executions/EXEC-2.json', spec)
+        script = self.root / 'analysis/run.py'
+        script.write_text(script.read_text().replace('aggregates/r1.txt', spec['outputs'][0]))
+        commit(self.root)
+        req = self.request('FIT_CONFIRMATORY', 'H1'); req['execution_id'] = 'EXEC-2'
+        self.assertEqual(supervise.propose(self.root, req)['disposition'], 'ALLOW')
+        result = supervise.run(self.root, req)
+        self.assertEqual(result['disposition'], 'ALLOW', result)
+        self.assertEqual(result['outputs'], {'aggregates/resultado-ç.txt': resources.fingerprint(b'2\n')})
+
+    def test_run_keeps_normalized_outputs_in_result_journal_and_retry(self):
+        spec = contracts.load(self.root / '.research/executions/EXEC-1.json')
+        spec.update(id='EXEC-2', inputs=['./data/input.txt'],
+                    outputs=['./aggregates//r1.txt'], environment=['./analysis/run.py'])
+        write(self.root, '.research/executions/EXEC-2.json', spec)
+        commit(self.root)
+        req = self.request('FIT_CONFIRMATORY', 'H1'); req['execution_id'] = 'EXEC-2'
+        self.assertEqual(supervise.propose(self.root, req)['disposition'], 'ALLOW')
+        result = supervise.run(self.root, req)
+        self.assertEqual(result['disposition'], 'ALLOW', result)
+        expected = {'aggregates/r1.txt': resources.fingerprint(b'2\n')}
+        self.assertEqual(result['outputs'], expected)
+        saved = contracts.load(events.runtime(self.root) / req['operation_id'] / 'operation.json')
+        self.assertEqual(saved['outputs'], expected)
+        self.assertEqual(saved['result'], result)
+        (self.root / 'aggregates/r1.txt').write_text('do not execute again')
+        retry = supervise.run(self.root, req)
+        self.assertTrue(retry['cached'])
+        self.assertEqual(retry['outputs'], expected)
+        self.assertEqual((self.root / 'aggregates/r1.txt').read_text(), 'do not execute again')
+
+    def test_run_normalized_outputs_still_reject_extra_files(self):
+        spec = contracts.load(self.root / '.research/executions/EXEC-1.json')
+        spec.update(id='EXEC-2', outputs=['./aggregates/r1.txt'])
+        write(self.root, '.research/executions/EXEC-2.json', spec)
+        script = self.root / 'analysis/run.py'
+        script.write_text(script.read_text() + "Path('extra.txt').write_text('extra')\n")
+        commit(self.root)
+        req = self.request('FIT_CONFIRMATORY', 'H1'); req['execution_id'] = 'EXEC-2'
+        result = supervise.run(self.root, req)
+        self.assertEqual(result['disposition'], 'BLOCK', result)
+        self.assertEqual(result['effect'], 'executed')
+        self.assertEqual(result['outputs'], {'aggregates/r1.txt': resources.fingerprint(b'2\n')})
+
     def test_commit_outputs_then_import_events_then_record_run(self):
         req = self.request("FIT_CONFIRMATORY", "H1")
         result = supervise.run(self.root, req)

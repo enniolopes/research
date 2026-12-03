@@ -259,10 +259,15 @@ def run(root: Path, request: dict) -> dict:
         result = propose(root, request)
         if result["disposition"] != "ALLOW":
             return result
+        found = execute.load_spec(root, request["execution_id"])
+        if found is None:
+            raise ContractError("execution spec not found")
+        spec_path, raw_spec = found
+        spec_result, spec = execute.validate_spec(raw_spec, filename=spec_path.relative_to(root).as_posix())
+        if spec_result.status == "FAIL" or spec is None:
+            raise ContractError("; ".join(spec_result.lines) or "invalid execution spec")
         anchor(root)
         entry = begin(path, request, "EXECUTION_STARTED")
-        found = execute.load_spec(root, request["execution_id"])
-        _, spec = found
         # Execute directly after all preflights. Preserve the existing local
         # integrity and policy contracts, but keep logs out of JSON stdout.
         try:
