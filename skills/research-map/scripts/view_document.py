@@ -95,6 +95,20 @@ def link_path(match):
     return re.sub(ESCAPED_PUNCTUATION, lambda escape: escape[0][1], match[1] or match[2])
 
 
+def origin_destinations(text):
+    """Include literal examples and incomplete links when checking copied text origins."""
+    for candidate in POSSIBLE_LINK.finditer(text):
+        link = LINK_TAIL.match(text, candidate.start())
+        yield link_path(link) if link else candidate[1] or candidate[2]
+
+
+def citation_path(target):
+    uri = urlsplit(target)
+    if uri.scheme and uri.scheme != "file":
+        return None
+    return unquote(uri.path)
+
+
 def inline_destinations(text):
     """Yield declared inline links, skipping escaped brackets and matched code spans."""
     if "](" not in text:
@@ -142,9 +156,7 @@ def visible_lines(reader, source, lines):
         unresolved = bool(roots and CLAIM.search(text))
         # Origin checks also cover literal examples and incomplete-looking links.
         targets = []
-        for candidate in POSSIBLE_LINK.finditer(text):
-            link = LINK_TAIL.match(text, candidate.start())
-            target = link_path(link) if link else candidate[1] or candidate[2]
+        for target in origin_destinations(text):
             targets.append((target, [source.path.parent]))
         for label in re.findall(r"\[([^\]]+)\]", text):
             key = " ".join(label.split()).casefold()
@@ -152,10 +164,7 @@ def visible_lines(reader, source, lines):
         targets.extend((name, roots or [source.path.parent]) for name in pointers_in(block))
         for target, bases in targets:
             try:
-                uri = urlsplit(target)
-                if uri.scheme and uri.scheme != "file":
-                    continue
-                path = unquote(uri.path)
+                path = citation_path(target)
                 if path and not all(reader.permits(base / path) for base in bases):
                     unresolved = True
             except (OSError, ValueError):
