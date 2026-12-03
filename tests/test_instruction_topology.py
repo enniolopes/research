@@ -65,6 +65,25 @@ class InstructionTopologyTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn(anchor, {heading.lower().replace(" ", "-") for heading in headings})
 
+    def test_source_examples_use_the_selected_runtime(self):
+        skill = ROOT / "skills/research-map"
+        instructions = (skill / "reference/sources.md").read_text()
+        commands = [line for line in instructions.splitlines()
+                    if '"${RESEARCH_MAP_DIR}/scripts/research.py" ' in line]
+        self.assertTrue(commands)
+        with tempfile.TemporaryDirectory(prefix="research runtime ") as tmp:
+            study = Path(tmp)
+            # No python/python3 command is available; only the resolved interpreter is usable.
+            env = {**os.environ, "PATH": tmp, "RESEARCH_MAP_DIR": str(skill),
+                   "RESEARCH_PYTHON": sys.executable}
+            for command in commands:
+                with self.subTest(command=command):
+                    # Exercise the documented launcher and subcommand, without publishing artifacts.
+                    invocation = re.match(r'^(.+?scripts/research\.py"\s+\S+\s+\S+)', command)[1] + ' --help'
+                    result = subprocess.run(["/bin/sh", "-c", invocation], cwd=study, env=env,
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_phase_and_skill_reference_paths_resolve(self):
         surfaces = list((ROOT / "skills").glob("*/SKILL.md"))
         surfaces += list((ROOT / "skills/scientific-method/reference").glob("*.md"))
