@@ -87,10 +87,27 @@ def _run(argv, work, deadline):
 
 
 def _mp(value):
-    number = float(value)
+    number = float(value) * 1000
     if not math.isfinite(number) or number < 0:
         raise ValueError('Invalid Poppler coordinate')
-    return round(number * 1000)
+    return round(number)
+
+
+def _page_bbox(block, width, height):
+    """Intersect signed Poppler bounds with the displayed page, then quantize.
+
+    The returned region locates the visible intersection, not every character in
+    the unchanged extracted text. Callers report clipping/omission explicitly.
+    """
+    box = [float(block.attrib[key]) * 1000 for key in ('xMin', 'yMin', 'xMax', 'yMax')]
+    if (not all(math.isfinite(value) for value in box)
+            or box[0] >= box[2] or box[1] >= box[3]):
+        raise ValueError('Invalid Poppler text bounds')
+    clipped = [max(0, box[0]), max(0, box[1]), min(width, box[2]), min(height, box[3])]
+    bbox = [round(value) for value in clipped]
+    if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
+        return None, False
+    return bbox, clipped != box
 
 
 def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
@@ -147,6 +164,8 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
             if replaced:
                 limitations.append(f'Page {index + 1}: replaced {replaced} XML-incompatible characters with U+FFFD; inspect the original page image.')
             width = _mp(page.attrib['width']); height = _mp(page.attrib['height'])
+            if width <= 0 or height <= 0:
+                raise ValueError('Invalid Poppler page dimensions')
             # bbox-layout retains unrotated page dimensions but rotates text boxes.
             # Match the displayed page using metadata, without raster ratio rounding.
             if rotations[index] % 180:
@@ -154,6 +173,7 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
             pages.append({'index': index, 'status': 'processed', 'width': width, 'height': height})
             page_start = len(passages)
             text_count = 0
+            clipped_count = omitted_count = 0
             for block in page.iter():
                 if block.tag.rsplit('}', 1)[-1] != 'block':
                     continue
@@ -165,11 +185,19 @@ def extract(pdf: Path, output_dir: Path, source_id: str, document_sha256: str,
                 text = '\n'.join(lines).strip()
                 if not text:
                     continue
-                bbox = [_mp(block.attrib[key]) for key in ('xMin', 'yMin', 'xMax', 'yMax')]
+                bbox, clipped = _page_bbox(block, width, height)
+                if bbox is None:
+                    omitted_count += 1
+                    continue
+                clipped_count += clipped
                 passages.append({'id': f'p{len(passages)+1}', 'page': index, 'kind': 'text', 'text': text,
                                  'bbox': bbox, 'generated': False,
                                  'representation': {'kind': 'extracted_text'}})
                 text_count += 1
+            if clipped_count:
+                limitations.append(f'Page {index + 1}: clipped {clipped_count} text block bounds to the displayed page; extracted text is unchanged and may include off-page characters. Inspect the original page image.')
+            if omitted_count:
+                limitations.append(f'Page {index + 1}: omitted {omitted_count} text blocks with no positive-area page intersection at millipoint precision; inspect the original PDF.')
             if not text_count:
                 limitations.append(f'Page {index + 1}: no extractable text; OCR unavailable.')
             name = f'page-{index + 1}'

@@ -48,6 +48,22 @@ Measure recovery/location accuracy, fidelity of text/equations/tables/context, u
 
 ## Execute and preserve
 
+For a bounded mechanical development diagnostic, use the repository tool below with
+an authorized local corpus and a new attempt directory outside that corpus:
+
+```sh
+python3 tools/run_source_corpus.py freeze CORPUS NEW_ATTEMPT --max-pages 20
+python3 tools/run_source_corpus.py run NEW_ATTEMPT
+```
+
+Freeze records corpus and evaluator/runtime hashes before extraction. Execution
+refuses changed inputs or a previously started attempt. Reports distinguish complete
+processing, an expected page-budget remainder, and operational failure. Search follows
+every result page within one snapshot. Missing lexical probes are reported separately;
+fidelity remains `not_assessed`. Optional MuPDF output is a comparison artifact, not
+a semantic score. These reports do not satisfy the scientific admission criteria below.
+After changing the candidate, freeze a new attempt; retain every earlier attempt.
+
 1. Verify the frozen protocol, authorized partition, exact candidate and baseline. Record missing tools/data as unavailable.
 2. Execute every scheduled attempt under assigned conditions and budgets. Preserve original outputs, errors, timeouts, abstentions and resource observations.
 3. Score against frozen answer keys and rubric. Record semantic reviewers, disagreements and resolution. Distinguish extraction failure, query coverage, incorrect interpretation and inadequate study evidence.

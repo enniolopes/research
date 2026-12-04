@@ -1,5 +1,7 @@
 """Typed element validation and bounded navigation within one retained extraction."""
 from collections import deque
+import re
+import unicodedata
 
 from contracts import ContractError
 
@@ -101,9 +103,40 @@ def context_ids(by_id, first, limit=None):
     return result
 
 
+def search_key(text):
+    """Canonical, case-insensitive retrieval only; never rewrite evidence."""
+    return unicodedata.normalize('NFC', unicodedata.normalize('NFC', text).casefold())
+
+
+def _pdf_accent_key(text):
+    # Poppler can emit dotless i + acute for an accented i inside Latin prose.
+    # This is a retrieval hypothesis, not a Unicode equivalence or text repair.
+    return search_key(re.sub(r'(?<=[a-z])ı\u0301(?=[a-z])', 'i\u0301', search_key(text)))
+
+
 def searchable(entry):
     values = [str(entry.get(key, '')) for key in ('text', 'context', 'section', 'source_id')]
     values.append(entry.get('equation', {}).get('value', ''))
     for cell in entry.get('table', {}).get('cells', []):
         values.extend([cell['text'], cell.get('unit', '')])
-    return ' '.join(values).casefold()
+    return search_key(' '.join(values))
+
+
+def search_entries(entries, target):
+    """Return canonical matches first, plus explicitly identified PDF candidates."""
+    terms = search_key(target).split()
+    alternate_terms = _pdf_accent_key(target).split()
+    exact, approximate = [], []
+    for entry in entries:
+        text = searchable(entry)
+        if all(term in text for term in terms):
+            exact.append(entry)
+        elif (entry.get('kind') == 'text'
+              and entry.get('producer', {}).get('name') == 'poppler'
+              and entry.get('representation', {}).get('kind') == 'extracted_text'):
+            alternate = _pdf_accent_key(entry.get('text', ''))
+            if all(term in text or alternate_term in alternate
+                   for term, alternate_term in zip(terms, alternate_terms)):
+                approximate.append(entry)
+    return (sorted(exact, key=lambda e: e['selector']) + sorted(approximate, key=lambda e: e['selector']),
+            {entry['selector'] for entry in approximate})
