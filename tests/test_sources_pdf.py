@@ -34,9 +34,9 @@ def fixture():
     return data + f'trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n'.encode()
 
 
-def rotated_rectangles(*, extra_text=False):
+def rotated_rectangles(*, extra_text=False, origin=(40, 120)):
     """Four 200x300pt pages with the same Helvetica anchor at PDF (40,120)."""
-    stream = b'BT /F1 12 Tf 40 120 Td (Anchor) Tj ET'
+    stream = f'BT /F1 12 Tf {origin[0]} {origin[1]} Td (Anchor) Tj ET'.encode()
     if extra_text:
         stream += b' BT /F1 12 Tf 40 40 Td (Other block) Tj ET'
     objects = [b'<< /Type /Catalog /Pages 2 0 R >>',
@@ -92,6 +92,37 @@ class PDFTests(unittest.TestCase):
             self.assertEqual(image['page'], 0)
             self.assertTrue((root / image['assets'][0]['path']).is_file())
             self.assertEqual(image['extraction_sha256'], extracted['extraction_sha256'])
+
+    def test_edge_text_is_clipped_in_display_space_for_every_rotation(self):
+        sys.path.insert(0, str(Path(SPEC.origin).parent))
+        import sources
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Baseline at y=299 in a 300pt page: glyph ascenders cross the top.
+            # Rotation moves that edge to right, bottom, then left.
+            (root / 'source.pdf').write_bytes(rotated_rectangles(origin=(40, 299)))
+            code, _ = self.cli(root, 'register', 'source.pdf', '--source-id', 'SRC-edge')
+            self.assertEqual(code, 0)
+            code, result = self.cli(root, 'extract', 'source.pdf', '--source-id', 'SRC-edge')
+            self.assertEqual(code, 0, result)
+            record_path, = (root / 'literature').rglob('record.json')
+            bundle = json.loads(record_path.read_text())
+            sources.validate_record(bundle)
+            dimensions = [(200000, 300000), (300000, 200000),
+                          (200000, 300000), (300000, 200000)]
+            edges = [(1, 0), (2, 300000), (3, 300000), (0, 0)]
+            for page, (size, (axis, edge)) in enumerate(zip(dimensions, edges)):
+                text = next(p for p in bundle['passages'] if p['page'] == page and p['kind'] == 'text')
+                self.assertEqual(text['text'], 'Anchor')
+                self.assertEqual(text['bbox'][axis], edge)
+                self.assertTrue(0 <= text['bbox'][0] < text['bbox'][2] <= size[0])
+                self.assertTrue(0 <= text['bbox'][1] < text['bbox'][3] <= size[1])
+                self.assertTrue(any(note.startswith(f'Page {page + 1}: clipped 1 text block')
+                                    for note in bundle['limitations']))
+                selector = sources.selector(bundle, record_path.parent.name, text)
+                read = sources.query(root, 'read', selector, audience='local')
+                self.assertEqual([p['kind'] for p in read['entries']], ['text', 'figure'])
+                self.assertEqual(read['entries'][1]['bbox'], [0, 0, *size])
 
     def test_cli_invalid_xml_is_json_error_for_both_audiences_without_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -263,6 +294,54 @@ class PDFTests(unittest.TestCase):
 
 
 class BoundaryTests(unittest.TestCase):
+    def extract_layout(self, root, boxes, *, width='200', height='300'):
+        pdf = root / 'source.pdf'; pdf.write_bytes(fixture())
+        blocks = ''.join(
+            f'<block xMin="{box[0]}" yMin="{box[1]}" xMax="{box[2]}" yMax="{box[3]}">'
+            f'<line><word>Block {index}</word></line></block>'
+            for index, box in enumerate(boxes))
+        xml = f'<doc><page width="{width}" height="{height}">{blocks}</page></doc>'.encode()
+        def run(argv, work, deadline):
+            if argv[0] == 'pdfinfo':
+                return (b'Page 1 rot: 0\n' if '-f' in argv else b'Pages: 1\n'), b''
+            if '-v' in argv:
+                return b'', b'poppler test'
+            if '-bbox-layout' in argv:
+                return xml, b''
+            Path(argv[-1] + '.png').write_bytes(b'render fixture')
+            return b'', b''
+        with patch.object(MODULE.shutil, 'which', side_effect=lambda name: name), patch.object(MODULE, '_run', side_effect=run):
+            return MODULE.extract(pdf, root / 'out', 'S1', hashlib.sha256(pdf.read_bytes()).hexdigest())
+
+    def test_outside_and_subprecision_blocks_are_omitted_with_visible_limit(self):
+        boxes = [(-20, 1, -10, 10), (201, 1, 210, 10), (1, -20, 10, -10),
+                 (1, 301, 10, 310), (-10, 1, 0, 10), (1, 1, 1.0001, 10),
+                 (20, 30, 50, 60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = self.extract_layout(root, boxes)
+            text = [p for p in bundle['passages'] if p['kind'] == 'text']
+            self.assertEqual([p['text'] for p in text], ['Block 6'])
+            self.assertEqual(text[0]['bbox'], [20000, 30000, 50000, 60000])
+            self.assertTrue(any(note.startswith('Page 1: omitted 6 text blocks') for note in bundle['limitations']))
+            self.assertEqual(bundle['passages'][-1]['bbox'], [0, 0, 200000, 300000])
+            self.assertEqual((root / 'out/assets/page-1.png').read_bytes(), b'render fixture')
+
+    def test_invalid_geometry_never_creates_output(self):
+        cases = [dict(boxes=[(10, 1, 0, 10)]), dict(boxes=[(1, 10, 10, 0)]),
+                 dict(boxes=[(1, 1, 1, 10)]), dict(boxes=[(1, 1, 10, 1)]),
+                 dict(boxes=[('nan', 1, 10, 10)]), dict(boxes=[(1, 1, 'inf', 10)]),
+                 dict(boxes=[('-inf', 1, 10, 10)]), dict(boxes=[(1, 1, '1e308', 10)]),
+                 dict(boxes=[(1, 1, 10, 10)], width='0'),
+                 dict(boxes=[(1, 1, 10, 10)], height='-1'),
+                 dict(boxes=[(1, 1, 10, 10)], width='1e308')]
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                with self.assertRaisesRegex(ValueError, 'Invalid Poppler'):
+                    self.extract_layout(root, **case)
+                self.assertFalse((root / 'out').exists())
+
     def test_recovery_refuses_non_utf8_declarations_without_reinterpreting_text(self):
         import xml.etree.ElementTree as ET
         for declaration in (b'ISO-8859-1', b'windows-1252', b'US-ASCII'):

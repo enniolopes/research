@@ -43,6 +43,15 @@ Execution authorization is distinct from audience permission to read an output. 
 
 Replace `SOURCE_SELECTOR` with the exact selector returned by the source query. It pins source, document bytes, extraction and passage. Search is lexical and bounded; follow `next_offset` explicitly. Queries do not extract documents. `check` checks library mechanics, not scientific adequacy.
 
+Search normalizes canonical Unicode and case in queries and indexed text without
+changing retained evidence. Canonical matches precede approximate candidates.
+For Poppler `extracted_text` passages of kind `text`, a fallback treats dotless
+`ı` followed by a combining acute accent between ASCII Latin letters as accented
+`í`. This retrieval hypothesis can be wrong: each returned fallback selector is
+identified in `issues`, with `status: partial`. Inspect its unchanged text and
+original page before using it. The fallback does not rewrite equations, table
+cells, bare dotless `ı`, other accents, or hyphenated words.
+
 `check` also provides a paginated inventory of authorized registered documents and locations, including documents without an extraction. Follow its `next_offset` with `--offset`; a registration is not evidence that a document has been processed or inspected.
 
 Inspect returned text, context, assets, limitations and original state before using a passage. Physical page indices start at zero; an optional printed page label is separate and must not be guessed. Bounding boxes use integer millipoints (one thousandth of a PDF point), ordered left/top/right/bottom, measured from the top left of the displayed page. Page dimensions use the same units; these are not raster pixel coordinates. Preserve the extraction's page orientation when inspecting or transforming a region.
@@ -58,6 +67,37 @@ Version 1 remains readable unchanged. The Poppler adapter emits version 2: text 
 Each version-2 passage declares its representation. `original_region` retains a visual asset and bounding box; `extracted_text` and `ocr` retain text and a page region. OCR is an extraction method, not proof of fidelity. `transformation`, `generated_description`, `translation` and `manual_correction` require `generated: true` and nonempty `derived_from` passage IDs. Here “generated” includes human transformation or correction; it does not mean a model necessarily produced it. Preserve the producer/configuration and actual limitations without inventing inspection provenance.
 
 Structured equations carry `format` (`latex`, `mathml` or `plain`) and `value`. Tables declare dimensions and sparse cells with row/column coordinates, text, header/data role, optional spans and units. Unrepresented cells remain unknown; they are not zero or empty observations. Structured equations and tables require explicit transformation provenance. The runtime checks shapes, bounds and overlap; it neither evaluates mathematical markup nor certifies reading order, signs, values or meaning.
+
+When a task depends on a table association or figure caption that the extracted
+blocks do not preserve:
+
+1. Follow the passage's context to the retained page image and inspect the
+   original region. Do not infer rows, columns or caption ownership from block
+   order, proximity in search results, or a global coordinate sort; a page can
+   contain several columns and figures. If the region is unreadable, report the
+   unresolved association and request better evidence rather than fill it in.
+2. Record the task-relevant headers, row labels, values, units, spans and footnotes
+   against the original before constructing a structured candidate. Keep unknown
+   cells absent and state the coverage limit. For figures, identify the region
+   and its caption separately; a whole-page image alone does not identify which
+   caption belongs to which illustration.
+3. If persistent structure is needed, prepare a new version-2 bundle preserving
+   the original passages/assets. Add the inspected table or figure representation
+   as `generated: true`, with a derived representation and `derived_from` pointing
+   to its original visual evidence. Link inspected caption/header/unit passages
+   through `context_refs`. Identify the actual transformation producer and retain
+   the base extraction identity/configuration; do not attribute added structure
+   to Poppler or invent reviewer provenance.
+4. Compare the candidate's associations with the original-based observations,
+   including units and captions. A schema pass cannot detect a plausible value
+   assigned to the wrong row. Ingest the new bundle, then read its pinned selector
+   and follow pagination to verify that the original evidence and context remain
+   reachable. Preserve the older extraction and its selectors. Report semantic
+   uncertainty separately from package validity; scientific acceptance still
+   follows the existing review procedure.
+
+This is an inspected, assisted transformation. The local Poppler baseline does
+not automatically reconstruct tables or identify figure-caption relationships.
 
 Use `context_refs` to link passages with the roles `caption`, `definition`, `assumption`, `neighbor`, `header` or `unit`. Both these references and `derived_from` resolve only within the same immutable extraction. Missing/self references are rejected; derivation cycles are rejected. Context cycles can be valid navigation and are traversed once per passage.
 

@@ -84,6 +84,85 @@ class SourceElementTests(unittest.TestCase):
         self.assertEqual([e['id'] for e in sources.query(self.root, 'search', 'mg')['entries']], ['table'])
         self.assertEqual([e['id'] for e in sources.query(self.root, 'search', 'x = y')['entries']], ['eq'])
 
+    def test_search_normalizes_canonical_unicode_in_both_directions(self):
+        bundle = self.bundle()
+        bundle['passages'] = [self.text('a', 'cafe\u0301'), self.text('b', 'CAFÉ')]
+        self.ingest(bundle)
+        for query in ('café', 'CAFE\u0301'):
+            report = sources.query(self.root, 'search', query)
+            self.assertEqual([e['id'] for e in report['entries']], ['a', 'b'])
+            self.assertEqual(report['status'], 'complete')
+            self.assertEqual([e['text'] for e in report['entries']], ['cafe\u0301', 'CAFÉ'])
+
+    def test_pdf_accent_candidates_preserve_evidence_and_follow_exact_matches(self):
+        bundle = self.bundle()
+        bundle['producer']['name'] = 'poppler'
+        bundle['passages'] = [self.text('a', '39 novas caracterı\u0301sticas'),
+                              self.text('z', '39 novas características')]
+        key = self.ingest(bundle)
+        before = {p: p.read_bytes() for p in (self.root / 'literature').rglob('*') if p.is_file()}
+        first = sources.query(self.root, 'search', '39 características', limit=1)
+        self.assertEqual([e['id'] for e in first['entries']], ['z'])
+        self.assertEqual(first['status'], 'complete')
+        self.assertEqual(first['next_offset'], 1)
+        second = sources.query(self.root, 'search', '39 características', limit=1, offset=1)
+        self.assertEqual([e['id'] for e in second['entries']], ['a'])
+        self.assertEqual(second['status'], 'partial')
+        self.assertTrue(any('Approximate PDF accent match' in issue for issue in second['issues']))
+        self.assertEqual(first['snapshot'], second['snapshot'])
+        self.assertEqual(second['entries'][0]['text'], '39 novas caracterı\u0301sticas')
+        self.assertEqual(second['entries'][0]['selector'], self.selector(key, 'a'))
+        reverse = sources.query(self.root, 'search', 'caracterı\u0301sticas')
+        self.assertEqual([e['id'] for e in reverse['entries']], ['a', 'z'])
+        read = sources.query(self.root, 'read', self.selector(key, 'a'))
+        self.assertEqual(read['entries'][0]['text'], bundle['passages'][0]['text'])
+        self.assertEqual(before, {p: p.read_bytes() for p in (self.root / 'literature').rglob('*') if p.is_file()})
+
+    def test_search_does_not_fold_bare_dotless_i_math_accents_or_hyphens(self):
+        bundle = self.bundle()
+        bundle['producer']['name'] = 'poppler'
+        bundle['passages'].extend([
+            self.text('turkish', 'kır sınır'), self.text('accent', 'café'),
+            self.text('math', 'ı\u0301 + 𝑖 + α'), self.text('hyphen', 'co-operate'),
+        ])
+        bundle['passages'][0]['equation']['value'] = 'caracterı\u0301sticas'
+        bundle['passages'][1]['table']['cells'][0]['text'] = 'caracterı\u0301sticas'
+        self.ingest(bundle)
+        for query in ('kir', 'sinir', 'cafe', 'í', 'cooperate', 'características'):
+            with self.subTest(query=query):
+                self.assertEqual(sources.query(self.root, 'search', query)['entries'], [])
+
+    def test_pdf_accent_fallback_does_not_apply_to_other_producers(self):
+        bundle = self.bundle()
+        bundle['passages'] = [self.text('text', 'caracterı\u0301sticas')]
+        self.ingest(bundle)
+        self.assertEqual(sources.query(self.root, 'search', 'características')['entries'], [])
+
+    def test_pdf_fallback_stays_in_text_with_literal_ascii_neighbors(self):
+        bundle = self.bundle()
+        bundle['producer']['name'] = 'poppler'
+        metadata = self.text('metadata', 'unrelated')
+        metadata['context'] = 'características'
+        bundle['passages'] = [metadata, self.text('neighbor', 'aı\u0301é')]
+        self.ingest(bundle)
+        for query in ('caracterı\u0301sticas', 'aíé'):
+            with self.subTest(query=query):
+                self.assertEqual(sources.query(self.root, 'search', query)['entries'], [])
+
+    def test_pdf_fallback_excludes_ocr_derived_text_and_math_compatibility(self):
+        bundle = self.bundle()
+        bundle['producer']['name'] = 'poppler'
+        original = self.text('original', '𝑖')
+        ocr = self.text('ocr', 'caracterı\u0301sticas')
+        ocr['representation']['kind'] = 'ocr'
+        derived = self.text('derived', 'caracterı\u0301sticas')
+        derived['generated'] = True
+        derived['representation'] = dict(kind='manual_correction', derived_from=['original'])
+        bundle['passages'] = [original, ocr, derived]
+        self.ingest(bundle)
+        self.assertEqual(sources.query(self.root, 'search', 'características')['entries'], [])
+        self.assertNotIn('original', [e['id'] for e in sources.query(self.root, 'search', 'i')['entries']])
+
     def test_derived_representations_require_traceable_explicit_generation(self):
         self.ingest()
         for kind in ('transformation', 'generated_description', 'translation', 'manual_correction'):

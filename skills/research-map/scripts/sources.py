@@ -370,6 +370,7 @@ def query(root, operation, target='', *, audience='model', library=LIBRARY, limi
     root = Path(root).absolute()
     for _ in range(2):
         reader = Reader(audience)
+        approximate = set()
         source_id = extraction = None
         if operation == 'read':
             source_id, _, extraction, _ = split_selector(target)
@@ -378,10 +379,8 @@ def query(root, operation, target='', *, audience='model', library=LIBRARY, limi
             import sources_elements
             entries = sources_elements.context_entries(entries, target)
         elif operation == 'search':
-            terms = target.casefold().split()
             import sources_elements
-            entries = [e for e in entries if all(term in sources_elements.searchable(e) for term in terms)]
-            entries.sort(key=lambda e: e['selector'])
+            entries, approximate = sources_elements.search_entries(entries, target)
         else:
             raise ContractError('Unsupported source query')
         if reader.stable():
@@ -390,6 +389,10 @@ def query(root, operation, target='', *, audience='model', library=LIBRARY, limi
         return dict(schema_version='source-view@1', status='partial', entries=[], snapshot=None,
                     next_offset=None, issues=['Inputs changed during both read attempts. Repeat the query.'])
     selected = [preview(entry) for entry in entries[offset:offset + limit]]
+    for entry in selected:
+        if entry['selector'] in approximate:
+            reader.partial('Approximate PDF accent match: ' + entry['selector']
+                           + '; inspect the unchanged extracted text and original page.')
     if any(entry.get('truncated') for entry in selected):
         reader.partial('Source preview truncated; inspect the retained extraction locally.')
     return dict(schema_version='source-view@1', status='partial' if reader.issues else 'complete' if entries else 'not_found',
