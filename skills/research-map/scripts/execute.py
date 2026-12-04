@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -248,17 +249,25 @@ def check_execution_specs(root: Path) -> Result:
 
 
 def changed_paths(root: Path) -> set[str] | None:
-    status = git(root, "status", "--porcelain=v1", "--untracked-files=all")
+    status = git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all", text=False)
     if status.returncode != 0:
         return None
+    records = status.stdout.split(b"\0")
+    if records.pop() != b"":
+        return None
     changed: set[str] = set()
-    for line in status.stdout.splitlines():
-        if len(line) < 4:
-            continue
-        raw = line[3:]
-        if " -> " in raw:
-            raw = raw.split(" -> ", 1)[1]
-        changed.add(raw.strip().strip('"'))
+    entries = iter(records)
+    for record in entries:
+        if len(record) < 4 or record[2:3] != b" ":
+            return None
+        changed.add(os.fsdecode(record[3:]))
+        if b"R" in record[:2] or b"C" in record[:2]:
+            # With -z, destination precedes the separate, unquoted source name.
+            source = next(entries, b"")
+            if not source:
+                return None
+            if b"R" in record[:2]:
+                changed.add(os.fsdecode(source))
     return changed
 
 

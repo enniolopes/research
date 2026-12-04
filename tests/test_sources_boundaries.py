@@ -126,3 +126,52 @@ class SourceBoundaryTests(unittest.TestCase):
 
     def test_t16_existing_supervised_rules_fingerprint_is_unchanged(self):
         self.assertEqual(contracts.RULES_SHA256, PRE_SOURCES_RULES_SHA256)
+
+    def test_native_origin_aliases_are_rejected_before_registration(self):
+        for name in ('analysis-plan.md', 'RESEARCH.map'):
+            (self.root / name).write_text('Native state')
+            for alias in (name, './' + name, '././' + name):
+                with self.subTest(path=alias):
+                    with self.assertRaises(contracts.ContractError):
+                        sources.register(self.root, alias, source_id='SRC-native')
+        for field in ('aggregates', 'notebooks', 'documents', 'protocol', 'decisions'):
+            for scope in ('results', './results', 'results//', './results/*.csv'):
+                (self.root / 'RESEARCH.map').write_text(f'## Layout\n- {field}: {scope}\n')
+                (self.root / 'results').mkdir(exist_ok=True)
+                (self.root / 'results/out.csv').write_text('Native outcome')
+                for alias in ('results/out.csv', './results/out.csv', 'results//out.csv'):
+                    with self.subTest(field=field, scope=scope, path=alias):
+                        with self.assertRaises(contracts.ContractError):
+                            sources.register(self.root, alias, source_id='SRC-native')
+        self.assertFalse((self.root / 'literature/sources/SRC-native').exists())
+        # An alias outside the native scope remains an external source.
+        registered = sources.register(self.root, './paper.pdf', source_id='SRC-alias')
+        self.assertEqual(registered['original_path'], './paper.pdf')
+
+    def test_native_import_alias_is_rejected_before_ingestion(self):
+        (self.root / 'analysis-plan.md').write_text('Native plan')
+        with self.assertRaises(contracts.ContractError):
+            sources.ingest(self.root, self.bundle(), base=self.root,
+                           imported_from={'path': './analysis-plan.md', 'sha256': 'a' * 64})
+        self.assertFalse(list((self.root / 'literature').glob('sources/*/extractions/*')))
+
+    def test_historical_native_aliases_are_withheld_without_rewriting_records(self):
+        sources.ingest(self.root, self.bundle(text='NATIVE_OUTCOME_CANARY'), base=self.root)
+        source_path, original = sources.records(self.root)[0]
+        source_path.unlink()
+        for alias, layout in (('./analysis-plan.md', ''), ('./RESEARCH.map', ''),
+                              ('./results/out.csv', 'results'),
+                              ('results/out.csv', './results//*.csv')):
+            with self.subTest(path=alias, scope=layout):
+                (self.root / 'RESEARCH.map').write_text(f'## Layout\n- aggregates: {layout}\n')
+                # Reconstruct the immutable record an older runtime could admit.
+                record = dict(original, original_path=alias)
+                historical = source_path.with_name(contracts.digest(record) + '.json')
+                historical.write_bytes(contracts.canonical(record))
+                before = {p: p.read_bytes() for p in (self.root / 'literature').rglob('*') if p.is_file()}
+                report = sources.query(self.root, 'search', 'NATIVE_OUTCOME_CANARY')
+                self.assertEqual(report['status'], 'partial')
+                self.assertEqual(report['entries'], [])
+                self.assertNotIn('NATIVE_OUTCOME_CANARY', str(report))
+                self.assertEqual(before, {p: p.read_bytes() for p in before})
+                historical.unlink()

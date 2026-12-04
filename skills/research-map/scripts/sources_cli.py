@@ -2,7 +2,6 @@
 import argparse
 import json
 from pathlib import Path
-import sys
 import tempfile
 
 from contracts import ContractError, digest, loads

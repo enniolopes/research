@@ -131,6 +131,35 @@ class NativeStudyTests(unittest.TestCase):
         self.assertNotIn("T9", str(run))
         self.assertNotIn(self.root / "data.csv", self.reader.opened)
 
+    def test_model_citation_urls_obey_decoded_origin_policy(self):
+        from view_reader import Reader as PolicyReader
+
+        rules = {"restricted": {"model_egress": False, "network_egress": False},
+                 "public": {"model_egress": True, "network_egress": False}}
+        self.write(".research/policy.json", json.dumps({"version": 1, "rules": rules,
+                   "resources": [{"match": "RESEARCH.map", "class": "public"},
+                                 {"match": "public/**", "class": "public"}]}))
+        self.write("public/secret/.research/policy.json", json.dumps({
+            "version": 1, "rules": rules,
+            "resources": [{"match": "*", "class": "restricted"}]}))
+        self.write("public/secret/data.csv", "restricted")
+        self.write("public/open.csv", "public")
+        for target in ("public/secret/data.csv", "public/%73ecret/data.csv",
+                       "public%2Fsecret%2Fdata.csv", "public/%73ecret/data.csv?q=1#row",
+                       "<public/%73ecret/data.csv>", 'public/%73ecret/data.csv "title"',
+                       "file:public/%73ecret/data.csv"):
+            with self.subTest(target=target):
+                self.write("RESEARCH.map", f"## Last session\n- Next: PRIVATE_CANARY [data]({target})\n")
+                reader = PolicyReader("model")
+                self.assertNotIn("PRIVATE_CANARY", str(view_native.collect(reader, self.root)))
+                self.assertNotIn("PRIVATE_CANARY", str(reader.issues))
+                self.assertTrue(reader.issues)
+                self.assertIn("PRIVATE_CANARY", str(view_native.collect(PolicyReader("local"), self.root)))
+        for target in ("public/%6fpen.csv?q=1#row", "https://example.org/data.csv", "#section"):
+            with self.subTest(allowed=target):
+                self.write("RESEARCH.map", f"## Last session\n- Next: PUBLIC_CANARY [data]({target})\n")
+                self.assertIn("PUBLIC_CANARY", str(view_native.collect(PolicyReader("model"), self.root)))
+
     def test_claim_explains_limits_of_its_frozen_hypothesis(self):
         self.completed()
         self.write("paper/b.md", "")

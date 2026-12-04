@@ -14,7 +14,7 @@ import epistemic
 import validate
 from git_integrity import offline_tree_git
 from research_markdown import claim_annotations, prose_lines
-from view_document import FIELD, review_binding
+from view_document import FIELD, citation_path, origin_destinations, review_binding
 
 
 def local_path(root, name):
@@ -52,11 +52,14 @@ def visible_entries(reader, root, entries):
         names = validate.pointers_in(excerpt.splitlines())
         if entry.get("details", {}).get("basis") == "recorded decision":
             names.extend(decision_paths(entry["text"]))
-        for match in re.finditer(r"\]\(([^)\s]+)\)", excerpt):
-            target = match[1]
-            if not target.startswith("#") and "://" not in target:
-                names.append(target)
-        if permitted_origins(reader, root, names):
+        try:
+            citations = [path for target in origin_destinations(excerpt)
+                         if (path := citation_path(target))]
+        except ValueError:
+            reader.partial("Some native material was withheld under the study policy.")
+            continue
+        if (permitted_origins(reader, root, names)
+                and permitted_origins(reader, root, citations, literal_paths=True)):
             result.append(entry)
     visible = {entry["selector"] for entry in result}
     for entry in result:

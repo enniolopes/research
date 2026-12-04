@@ -2,15 +2,15 @@
 
 Use this procedure when a project needs to recover external source passages across sessions or trace their recorded uses. The user continues through `scientific-method`; the library is optional and does not initialize supervision, change the map Layout, or turn bibliographic references into supervisor criteria.
 
-Keep the study as the working directory. Resolve `RESEARCH_MAP_DIR` from the installed research-map skill as described in [Study views](../SKILL.md#study-views). Paths supplied below are relative to `--root`. All operations accept `--root`, `--library` (default `literature`) and `--audience` (default `model`). Keep the model audience for model-facing output; the [capability policy](capability-policy.md) applies to derivatives and declared origins.
+Keep the study as the working directory. Resolve `RESEARCH_MAP_DIR` and `RESEARCH_PYTHON` using [runtime invocation](../SKILL.md#runtime-invocation). Paths supplied below are relative to `--root`. All operations accept `--root`, `--library` (default `literature`) and `--audience` (default `model`). Keep the model audience for model-facing output; the [capability policy](capability-policy.md) applies to derivatives and declared origins.
 
 ## Register and ingest
 
 Register authorized external literature before ingesting its representation. Filenames and identifiers below are examples; use actual project files.
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources register papers/method.pdf --source-id SRC-method --bibliography references.bib --key method --root .
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources ingest incoming/extraction.json --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources register papers/method.pdf --source-id SRC-method --bibliography references.bib --key method --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources ingest incoming/extraction.json --root .
 ```
 
 The optional bibliography path/key is an opaque link to the existing metadata owner, not a BibTeX parser, bibliography manager or synchronization service. Registration does not establish that papers describe the same study. Preserve distinct document bytes and locations even when DOI, title or key match.
@@ -24,7 +24,7 @@ For controlled ingestion, prepare a `source-extraction@1` or `source-extraction@
 The optional local PDF baseline is explicit:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources extract papers/method.pdf --source-id SRC-method --backend poppler --max-pages 20 --timeout 60 --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources extract papers/method.pdf --source-id SRC-method --backend poppler --max-pages 20 --timeout 60 --root .
 ```
 
 This requires installed `pdfinfo`, `pdftotext` and `pdftoppm` executables. The core Python runtime remains standard-library only. Missing capabilities produce an error; extraction does not install tools, download models or fall back to a remote service. Poppler performs local text extraction and page rendering, with no OCR or model. Page images have a maximum dimension of 1600 pixels; they provide visual context, not semantic figure interpretation. Scans, equations, tables, reading order and captions still require inspection. Docling and PyMuPDF are not implemented adapters; Poppler is a baseline, not a pilot winner.
@@ -36,9 +36,9 @@ Execution authorization is distinct from audience permission to read an output. 
 ## Find and inspect evidence
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources search "independence" --limit 10 --offset 0 --root .
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources read SOURCE_SELECTOR --root .
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources check --limit 10 --offset 0 --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources search "independence" --limit 10 --offset 0 --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources read SOURCE_SELECTOR --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources check --limit 10 --offset 0 --root .
 ```
 
 Replace `SOURCE_SELECTOR` with the exact selector returned by the source query. It pins source, document bytes, extraction and passage. Search is lexical and bounded; follow `next_offset` explicitly. Queries do not extract documents. `check` checks library mechanics, not scientific adequacy.
@@ -72,8 +72,8 @@ All package origins and assets must be authorized before any element or context 
 After inspecting the relevant evidence, record a relationship without merging source identities:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources relate --kind same_study --left SRC-first@DOCUMENT_SHA256 --right SRC-second@OTHER_DOCUMENT_SHA256 --basis SOURCE_SELECTOR --observer "actual observer" --method "comparison inspected" --limit "Reported relationship only" --root .
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources relations SRC-first --limit 10 --offset 0 --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources relate --kind same_study --left SRC-first@DOCUMENT_SHA256 --right SRC-second@OTHER_DOCUMENT_SHA256 --basis SOURCE_SELECTOR --observer "actual observer" --method "comparison inspected" --limit "Reported relationship only" --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources relations SRC-first --limit 10 --offset 0 --root .
 ```
 
 Replace each placeholder with an actual pinned identity. Repeat `--basis` for multiple inspected passages, including passages from a third source. The immutable `source-relation@1` records preserve endpoints, reported inspection and limits. `same_work`, `same_study` and `shares_data` are symmetric; `version_of` means the left document is reported as a version of the right, without verifying chronology. Reverse symmetric declarations normalize to one record when their other fields match.
@@ -87,7 +87,7 @@ Use targets belong to the existing study documents, outside marked source librar
 Only after actual inspection, record the bounded use against the existing document and locator:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources use SOURCE_SELECTOR --document manuscript.md --locator L12 --observer "actual observer" --method "passage and original page inspected" --relation supports --limit "Population restricted to the reported cohort" --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources use SOURCE_SELECTOR --document manuscript.md --locator L12 --observer "actual observer" --method "passage and original page inspected" --relation supports --limit "Population restricted to the reported cohort" --root .
 ```
 
 Use the actual observer, method and limits; this example is not an attestation to copy. Relations are `supports`, `contradicts` or `qualifies`; repeat `--limit` for additional limits. The `source-use@1` record pins document version and passage and labels inspection provenance `reported`. It does not certify comprehension, independent review or scientific authority. Apply the existing CITE preflight; the manuscript/decision remains the owner of the scientific conclusion.
@@ -97,7 +97,7 @@ Use the actual observer, method and limits; this example is not an attestation t
 For a correction, identify affected historical document bytes and an existing local notice:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" sources correct --source-id SRC-method --document-sha256 DOCUMENT_SHA256 --notice correction.md --reason "Reported equation corrected" --passage SOURCE_SELECTOR --root .
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" sources correct --source-id SRC-method --document-sha256 DOCUMENT_SHA256 --notice correction.md --reason "Reported equation corrected" --passage SOURCE_SELECTOR --root .
 ```
 
 Replace placeholders with inspected identities. Omit `--passage` when only document-level scope is known; repeat it for known affected passages. The `source-correction@1` record generates review candidates, not automatic invalidation. A bibliographic key or authorship change alone is not a scientific correction. Missing declared relations limit impact coverage; independent support can remain applicable.
@@ -105,8 +105,8 @@ Replace placeholders with inspected identities. Omit `--passage` when only docum
 For recorded-use explanations and impact, opt into the library on the existing view:
 
 ```bash
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view explain CLAIM_SELECTOR --sources literature --root . --audience model
-python3 "${RESEARCH_MAP_DIR}/scripts/research.py" view impact SOURCE_SELECTOR --sources literature --root . --audience model
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view explain CLAIM_SELECTOR --sources literature --root . --audience model
+"${RESEARCH_PYTHON}" "${RESEARCH_MAP_DIR}/scripts/research.py" view impact SOURCE_SELECTOR --sources literature --root . --audience model
 ```
 
 Use selectors returned by the relevant view. Do not add the library to ordinary status automatically or open restricted artifacts to fill a view's gaps. Report historical usage, candidate consequences, remaining support and coverage before revising a conclusion.

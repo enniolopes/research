@@ -55,6 +55,7 @@ def library_path(root, library=LIBRARY):
 def external_path(root, name, *, library=LIBRARY, reader=None):
     """Do not turn native outcome/control artifacts into external literature."""
     path = checked_path(root, name)
+    name = path.relative_to(root).as_posix()
     if '.research' in path.relative_to(root).parts or name in {'RESEARCH.map', 'analysis-plan.md'}:
         raise ContractError('Native study state is not an external source')
     if path.is_relative_to(library_path(root, library)) or (reader or Reader('local')).source_library_root(path) is not None:
@@ -73,6 +74,7 @@ def external_path(root, name, *, library=LIBRARY, reader=None):
         layout = parse_layout(map_bytes.decode().splitlines())
         for field in ('aggregates', 'notebooks', 'documents', 'protocol', 'decisions'):
             for raw in layout.get(field, []):
+                raw = Path(raw).as_posix()
                 # A glob's fixed parent is conservatively treated as native scope.
                 prefix = re.split(r'[?*\[]', raw, maxsplit=1)[0].rstrip('/')
                 if fnmatchcase(name, raw) or (prefix and (name == prefix or name.startswith(prefix + '/'))):
